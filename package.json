@@ -1,0 +1,36 @@
+{
+  "name": "overboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "When your board gets out of hand. Virtual tokens for paper Commander games.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "predev": "node scripts/build-index.ts --if-stale",
+    "dev": "vite",
+    "prebuild": "node scripts/build-index.ts --if-stale",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "index": "node scripts/build-index.ts",
+    "licenses": "node scripts/licenses.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/sofia-sans-semi-condensed": "^5.3.1",
+    "lucide-react": "^1.95.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

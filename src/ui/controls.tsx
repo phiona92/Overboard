@@ -1,0 +1,131 @@
+import { Minus, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { t } from '../i18n.ts';
+import { close } from '../store.ts';
+
+export function Modal({ title, children, footer, action, wide, fit, onClose = close }: { title: ReactNode; children: ReactNode; footer?: ReactNode; /** Main button, always in view next to the close button. */ action?: ReactNode; wide?: boolean; /** As wide as "wide", but only as tall as its content. */ fit?: boolean; onClose?: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={fit ? 'modal fit' : wide ? 'modal wide' : 'modal'}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === ref.current) onClose(); }}
+    >
+      <div className="modal-in">
+        <header className="modal-head">
+          <h2>{title}</h2>
+          {action}
+          <button className="icon" onClick={onClose} aria-label={t('close')}><X /></button>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </div>
+    </dialog>
+  );
+}
+
+export function Stepper({ value, onChange, min = -999, max = 99999, label, signed }: { value: number; onChange: (n: number) => void; min?: number; max?: number; label: string; signed?: boolean }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+  const shown = signed && value > 0 ? `+${value}` : `${value}`.replace('-', '−');
+  return (
+    <span className="stepper" role="group" aria-label={label}>
+      <button onClick={() => onChange(clamp(value - 1))} disabled={value <= min} aria-label={`${label} −1`}><Minus /></button>
+      <input
+        inputMode={min < 0 ? 'text' : 'numeric'}
+        aria-label={label}
+        value={draft ?? shown}
+        onFocus={(e) => { setDraft(`${value}`); const el = e.target; requestAnimationFrame(() => el.select()); }}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = parseInt(e.target.value.replace('−', '-'), 10);
+          if (!Number.isNaN(n)) onChange(clamp(n));
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      />
+      <button onClick={() => onChange(clamp(value + 1))} disabled={value >= max} aria-label={`${label} +1`}><Plus /></button>
+    </span>
+  );
+}
+
+export function Seg<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} role="radio" aria-checked={v === value} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+  return <button className="toggle" role="switch" aria-checked={on} onClick={() => onChange(!on)}><i aria-hidden />{children}</button>;
+}
+
+export function Row({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return <div className="row"><div className="row-label">{label}{hint && <small>{hint}</small>}</div><div className="row-ctl">{children}</div></div>;
+}
+
+/** Big keys: faster and safer mid-game than the system keyboard. */
+export function NumberPad({ start, max = 99999, children }: { start: number; max?: number; children: (n: number) => ReactNode }) {
+  const [text, setText] = useState('');
+  const n = text === '' ? start : Math.min(max, parseInt(text, 10));
+  const key = (d: string) => setText((x) => String(Math.min(max, parseInt(x + d, 10))));
+  return (
+    <div className="pad">
+      <output className={text === '' ? 'pad-out ghost' : 'pad-out'}>{n}</output>
+      <div className="pad-keys">
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => key(d)}>{d}</button>)}
+        <button onClick={() => setText(String(Math.max(0, n - 1)))} aria-label="−1">−</button>
+        <button onClick={() => key('0')}>0</button>
+        <button onClick={() => setText(String(Math.min(max, n + 1)))} aria-label="+1">+</button>
+      </div>
+      <div className="pad-go">{children(n)}</div>
+    </div>
+  );
+}
+
+export function useDebounced<T>(v: T, ms: number): T {
+  const [d, set] = useState(v);
+  useEffect(() => {
+    const id = setTimeout(() => set(v), ms);
+    return () => clearTimeout(id);
+  }, [v, ms]);
+  return d;
+}
+
+export function useSize<E extends HTMLElement>() {
+  const ref = useRef<E>(null);
+  const [size, set] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      set((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
+    const o = new ResizeObserver(measure);
+    o.observe(el);
+    // iPadOS reports the final size only after its turning animation, sometimes without another resize.
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const settle = () => {
+      timers.forEach(clearTimeout);
+      timers = [0, 150, 400, 900].map((ms) => setTimeout(measure, ms));
+    };
+    const events: [EventTarget | null, string][] = [[window, 'resize'], [window, 'orientationchange'], [window.visualViewport, 'resize'], [document, 'fullscreenchange']];
+    events.forEach(([t, name]) => t?.addEventListener(name, settle));
+    return () => {
+      o.disconnect();
+      timers.forEach(clearTimeout);
+      events.forEach(([t, name]) => t?.removeEventListener(name, settle));
+    };
+  }, []);
+  return [ref, size] as const;
+}

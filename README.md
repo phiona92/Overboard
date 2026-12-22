@@ -1,1 +1,98 @@
-# mtg-token-board
+<p align="center"><img src="public/icons/icon.svg" width="96" alt=""></p>
+
+<h1 align="center">Overboard</h1>
+
+<p align="center"><strong>When your board gets out of hand.</strong></p>
+
+Overboard shows the tokens of your paper Commander game on a tablet or phone beside your playmat. Eight tokens are one tile, not eight dice. Tap three of them and the tile splits; once they are alike again, they merge.
+
+It runs entirely in the browser, needs no account and keeps working without a connection. The interface is in English and German.
+
+![A board with six stacks of tokens, resources along the bottom and turn statistics](docs/screenshots/board-light.png)
+
+*All tokens in these pictures are invented and drawn by the app itself. In use, you see the real card images.*
+
+## What it does
+
+**Stacks that split.** Every tile is a pile of tokens in the same state. Choose whether a button affects all of them, one, or any number.
+
+**Finding tokens.** Search by name, type, size or rules text, by the card that makes the token, or paste a whole decklist. Any permanent can be copied too, with changes such as "not legendary" or a different size. You can also make up your own tokens.
+
+**Doublers and other effects.** Around 50 cards that change how many tokens or counters you get are built in, along with several hundred static bonuses. The app shows its maths and lets you overrule the result.
+
+**The rest of the turn.** Untap step, end of turn, summoning sickness, stun and shield counters, damage, phasing, tokens that leave at end of turn, and how many creatures died this turn.
+
+**Mistakes.** Undo and redo with a full history. Nothing dies without asking you first.
+
+| Attack several opponents and see the damage for each | Change the whole board at once |
+| --- | --- |
+| ![Choosing attackers for two opponents](docs/screenshots/attack.png) | ![Dialog for boosts, counters and board wipes](docs/screenshots/whole-board.png) |
+
+| Light, dark or true black for OLED screens | On a phone, the buttons move to the bottom |
+| --- | --- |
+| ![The board on a black background](docs/screenshots/board-oled.png) | <img src="docs/screenshots/phone.png" width="260" alt="The board on a phone"> |
+
+Opponents can scan a QR code to see your board as it is at that moment. Overboard is not a rules engine and does not track life totals.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.18 or newer.
+
+```bash
+git clone https://github.com/phiona92/Overboard.git
+```
+
+```bash
+cd Overboard
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run build
+```
+
+```bash
+npm run preview -- --host
+```
+
+Open the address shown under "Network" on a tablet in the same Wi-Fi. The first build downloads about 55 MB of card data from Scryfall. If that fails, the build still works and the app fetches its tokens on first start.
+
+The finished app is a folder of static files, `dist/`, that any web host can serve, also from a subfolder. Installing it, using it offline and keeping the screen on only work over HTTPS or on `localhost`.
+
+### Other commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start with live reload while you change the code |
+| `npm test` | Run the rules and conversion tests |
+| `npm run index` | Rebuild the token data from Scryfall's daily file |
+| `npm run licenses` | Update the licence texts shipped with the app |
+
+## Your data
+
+Your board, decks and settings stay in your browser. There is no server of its own, no tracking and no advertising. The app contacts Scryfall for card data and images. A shared board travels inside the link itself; whoever has the link can see it.
+
+## How the code is organised
+
+- `src/domain` holds the rules without any interface: stacks, combat, power and toughness, effects.
+- `src/data` talks to Scryfall and searches the token index.
+- `src/ui` contains the React components, `src/store.ts` the game, its history and the settings.
+
+Some rules decisions that are easy to miss:
+
+- Replacement effects apply in the order that is best for you: additions first, then extra and swapped tokens, then multipliers.
+- The −1 button takes a +1/+1 counter off if there is one and places a −1/−1 counter otherwise. Only +1 uses counter effects.
+- A boost for the whole board affects the tokens that are there now. Bonuses under "Effects" also apply to later ones.
+
+## Licence and legal
+
+The code, the icon and the screenshots are available under the [MIT License](LICENSE). It covers only what is in this repository. The licences of the libraries and the font are in [public/licenses.txt](public/licenses.txt).
+
+Card names, rules text, card images and symbols belong to Wizards of the Coast and the artists and are **not** covered by the MIT License. This repository contains no card images and no copy of the card database; both are loaded from Scryfall. If you host Overboard yourself, the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy) and [Scryfall's terms](https://scryfall.com/docs/api) apply to you as well. In short: keep it free to use, keep the notices, and leave the card images unaltered.
+
+Overboard is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+
+Card data and images come from [Scryfall](https://scryfall.com), which does not endorse Overboard. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.

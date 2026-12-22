@@ -1,0 +1,6 @@
+node_modules
+dist
+.cache
+*.log
+# Built from Scryfall data; contains rules text that is not ours to license
+public/data
