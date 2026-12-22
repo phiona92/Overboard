@@ -4,9 +4,14 @@
 
 <p align="center"><strong>When your board gets out of hand.</strong></p>
 
+<p align="center"><a href="https://phiona92.github.io/Overboard/"><strong>Open Overboard</strong></a></p>
+
 Overboard shows the tokens of your paper Commander game on a tablet or phone beside your playmat. Eight tokens are one tile, not eight dice. Tap three of them and the tile splits; once they are alike again, they merge.
 
 It runs entirely in the browser, needs no account and keeps working without a connection. The interface is in English and German.
+
+> [!NOTE]
+> Overboard is vibe-coded: Claude Code wrote the code from descriptions, screenshots and feedback. Automated tests cover the rules, but expect rough edges, and trust the cards over the app if they disagree.
 
 ![A board with six stacks of tokens, resources along the bottom and turn statistics](docs/screenshots/board-light.png)
 
@@ -34,9 +39,20 @@ It runs entirely in the browser, needs no account and keeps working without a co
 
 Opponents can scan a QR code to see your board as it is at that moment. Overboard is not a rules engine and does not track life totals.
 
-## Run it
+## Use it
 
-You need [Node.js](https://nodejs.org) 22.18 or newer.
+Open **[phiona92.github.io/Overboard](https://phiona92.github.io/Overboard/)** on your tablet or phone. There is nothing to download or set up.
+
+To use it full screen and without a connection, add it to your home screen:
+
+- **iPad and iPhone:** in Safari, choose Share, then "Add to Home Screen".
+- **Android:** in Chrome, open the menu, then choose "Add to Home screen" or "Install app".
+
+On iPad and iPhone, the installed app keeps its own board and decks, separate from the browser. Settings can save them to a file and load them again.
+
+## Advanced: run it yourself
+
+You only need this to change the code or to host your own copy. It takes [Node.js](https://nodejs.org) 22.18 or newer.
 
 ```bash
 git clone https://github.com/phiona92/Overboard.git
@@ -61,6 +77,10 @@ npm run preview -- --host
 Open the address shown under "Network" on a tablet in the same Wi-Fi. The first build downloads about 55 MB of card data from Scryfall. If that fails, the build still works and the app fetches its tokens on first start.
 
 The finished app is a folder of static files, `dist/`, that any web host can serve, also from a subfolder. Installing it, using it offline and keeping the screen on only work over HTTPS or on `localhost`.
+
+### Publish your own copy
+
+The workflow in [.github/workflows/pages.yml](.github/workflows/pages.yml) tests, builds and publishes the app to GitHub Pages on every push to `main`, and once a week to pick up new tokens. In your fork, switch it on under Settings → Pages → Source: GitHub Actions.
 
 ### Other commands
 
