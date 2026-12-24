@@ -138,5 +138,5 @@ let toastTimer: ReturnType<typeof setTimeout>;
 export function toast(text: string) {
   clearTimeout(toastTimer);
   useUi.setState({ toast: { text, id: Date.now() } });
-  toastTimer = setTimeout(() => useUi.setState({ toast: null }), 3500);
+  toastTimer = setTimeout(() => useUi.setState({ toast: null }), Math.max(3500, text.length * 50));
 }

@@ -1,4 +1,4 @@
-/** Reads the usual export formats (Arena, Moxfield, Archidekt, MTGO, plain text) and returns unique card names. */
+/** Reads the usual export formats of deck sites and apps, as well as plain text, and returns unique card names. */
 export function parseDeck(text: string): string[] {
   const out = new Set<string>();
   for (const raw of text.split(/\r?\n/)) {

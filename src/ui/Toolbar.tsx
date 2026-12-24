@@ -1,9 +1,9 @@
-import { ArrowLeft, Expand, FastForward, Group, History, Menu, Plus, QrCode, Redo2, RotateCcw, Settings, Skull, Sparkles, SquarePlus, Swords, Undo2 } from 'lucide-react';
+import { ArrowLeft, Expand, FastForward, Group, History, Library, Menu, Plus, QrCode, Redo2, RotateCcw, Settings, Skull, Sparkles, SquarePlus, Swords, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import * as B from '../domain/board.ts';
 import { attackPotential, doomed } from '../domain/tokens.ts';
 import type { Game } from '../domain/types.ts';
-import { embedded, goBack } from '../embed.ts';
+import { MANAHOARD, cutOff, embedded, goBack } from '../embed.ts';
 import { t } from '../i18n.ts';
 import { act, newGame, open, redo, toast, undo, useGame, useUi } from '../store.ts';
 import type { Scope } from '../store.ts';
@@ -52,6 +52,8 @@ export function Toolbar() {
       {menu && <>
         <button className="veil" onClick={() => setMenu(false)} aria-label={t('close')} />
         <div className="menu">
+          {embedded() ? <button onClick={pick(goBack)}><ArrowLeft />{t('backTo')}</button> : cutOff() ? <button onClick={pick(() => toast(t('toHoardApp')))}><Library />{t('toHoard')}</button>
+            : <a href={MANAHOARD}><Library />{t('toHoard')}</a>}
           <button onClick={pick(() => open({ type: 'history' }))}><History />{t('history')}</button>
           <button onClick={pick(() => open({ type: 'share' }))}><QrCode />{t('share')}</button>
           {document.fullscreenEnabled && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || document.fullscreenElement ? <button onClick={pick(() => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()))}><Expand />{t('fullscreen')}</button> : null}

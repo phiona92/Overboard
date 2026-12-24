@@ -147,6 +147,7 @@ export function SettingsDialog() {
         <button className="plain" disabled={clearing} onClick={() => void clear()}><RotateCw />{t(clearing ? 'clearing' : 'clearCache')}</button>
         <small className="under">{t('clearHint')}</small>
       </Row>
+      <details className="legal"><summary>{t('privacy')}</summary>{t('privacyText')}</details>
       <p className="legal">{t('legal')} <a href="licenses.txt" target="_blank" rel="noreferrer">{t('licenses')}</a></p>
     </Modal>
   );
