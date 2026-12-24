@@ -4,22 +4,25 @@ import type { ReactNode } from 'react';
 import * as B from '../domain/board.ts';
 import type { CreateRequest } from '../domain/board.ts';
 import { parseDeck } from '../domain/deck.ts';
+import { deckCodeIn, decodeDeck } from '../domain/handoff.ts';
+import type { Handoff } from '../domain/handoff.ts';
 import { faceKey, selfScaling } from '../domain/tokens.ts';
 import type { CopyChange, Leave, Print, TokenDef } from '../domain/types.ts';
 import { PLUS } from '../domain/types.ts';
 import { copyVariant } from '../data/convert.ts';
-import { effectsOf, findToken, full, searchSources, searchTokens, slim, sourceTokens, useLibrary } from '../data/library.ts';
-import { allPrints, englishName, searchCards, tokensOfCard, tokensOfCards } from '../data/scryfall.ts';
+import { findToken, full, searchSources, searchTokens, slim, useLibrary } from '../data/library.ts';
+import { allPrints, searchCards, tokensOfCard } from '../data/scryfall.ts';
 import { t } from '../i18n.ts';
 import { act, close, remember, toast, toggleFavourite, useGame, usePrefs } from '../store.ts';
 import type { Dialog } from '../store.ts';
 import { FaceArt, Origin, Pips } from './Card.tsx';
 import { Modal, Row, Seg, Stepper, Toggle, useDebounced } from './controls.tsx';
 import { CounterEditor } from './Counters.tsx';
+import { importDeck } from './importDeck.ts';
 
 type Tab = NonNullable<Extract<Dialog, { type: 'add' }>['tab']>;
 
-export function AddDialog({ tab: first = 'token' }: { tab?: Tab }) {
+export function AddDialog({ tab: first = 'token', handoff }: { tab?: Tab; /** A deck that came in through a link. */ handoff?: Handoff }) {
   const [tab, setTab] = useState<Tab>(first);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<TokenDef | null>(null);
@@ -39,7 +42,7 @@ export function AddDialog({ tab: first = 'token' }: { tab?: Tab }) {
       {tab === 'token' && <TokenTab q={q} choose={choose} />}
       {tab === 'source' && <SourceTab q={q} choose={choose} />}
       {tab === 'card' && <CardTab q={q} choose={choose} />}
-      {tab === 'deck' && <DeckTab choose={choose} />}
+      {tab === 'deck' && <DeckTab choose={choose} handoff={handoff} />}
       {tab === 'custom' && <CustomTab choose={choose} />}
     </Modal>
   );
@@ -136,9 +139,7 @@ function CardTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) {
   </>;
 }
 
-const BASICS = /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i;
-
-function DeckTab({ choose }: { choose: (d: TokenDef) => void }) {
+function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?: Handoff }) {
   const { decks, activeDeck } = usePrefs();
   const deck = decks.find((d) => d.id === activeDeck);
   const [adding, setAdding] = useState(!decks.length);
@@ -147,48 +148,21 @@ function DeckTab({ choose }: { choose: (d: TokenDef) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [report, setReport] = useState<{ missing: string[]; fx: number; none: boolean } | null>(null);
 
-  const run = async () => {
-    const names = parseDeck(text).filter((n) => !BASICS.test(n));
-    setBusy(t('deckReading', { n: names.length }));
-    const by = new Map<string, { def: TokenDef; from: string[] }>();
-    const put = (card: string, list: TokenDef[]) => list.forEach((d) => {
-      const e = by.get(d.key) ?? { def: slim(d), from: [] };
-      if (!e.from.includes(card)) e.from.push(card);
-      by.set(d.key, e);
-    });
-    const local = (n: string) => { const s = sourceTokens(n); if (s) put(s.name, s.tokens); return !!s; };
-    const cards = names.filter((n) => local(n));
-    const open = names.filter((n) => !cards.includes(n));
-    let missing: string[] = [];
-    try {
-      const r = await tokensOfCards(open);
-      r.found.forEach((list, card) => { cards.push(card); put(card, list); });
-      // Whatever the exact lookup does not know may be a German name.
-      for (const [i, n] of r.missing.entries()) {
-        setBusy(`${t('deckReading', { n: r.missing.length })} (${i + 1})`);
-        const en = await englishName(n);
-        if (!en) { missing.push(n); continue; }
-        cards.push(en);
-        if (!local(en)) (await tokensOfCards([en])).found.forEach((list, card) => put(card, list));
-      }
-    } catch { missing = open.filter((n) => !cards.includes(n)); }
-
-    const fx = cards.flatMap(effectsOf);
-    act(t('hFx'), (g) => {
-      const add = fx.filter((p) => !g.effects.some((e) => e.name === p.name && e.kind === p.kind));
-      return add.length ? { ...g, effects: [...g.effects, ...add.map((p) => ({ ...p, id: B.uid(), on: false, copies: 1 }))] } : g;
-    });
-    const id = B.uid();
-    const list = [...by.values()].sort((a, b) => b.from.length - a.from.length);
-    if (list.length || fx.length) {
-      usePrefs.setState((s) => ({ decks: [...s.decks, { id, name: name.trim() || cards[0] || t('deckNew'), tokens: list, cards }], activeDeck: id }));
-      setAdding(false);
-      setText('');
-      setName('');
-    }
-    setReport({ missing, fx: new Set(fx.map((p) => p.name)).size, none: !list.length });
+  const take = async (names: string[], title: string, id?: string) => {
+    setAdding(true);
+    setReport(null);
+    const before = usePrefs.getState().decks;
+    const r = await importDeck(names, title, setBusy, id);
+    if (usePrefs.getState().decks !== before) { setAdding(false); setText(''); setName(''); }
+    setReport(r);
     setBusy(null);
   };
+  const run = async () => {
+    const code = deckCodeIn(text);
+    if (!code) return take(parseDeck(text), name);
+    try { const d = await decodeDeck(code); await take(d.cards, name.trim() || d.name, d.id); } catch { toast(t('deckLinkBad')); }
+  };
+  useEffect(() => { if (handoff) void take(handoff.cards, handoff.name, handoff.id); }, [handoff]);
 
   return <>
     {decks.length > 0 && <div className="wrap">

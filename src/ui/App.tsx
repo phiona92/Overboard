@@ -5,7 +5,8 @@ import type { TileView } from '../domain/share.ts';
 import { decodeBoard } from '../domain/share.ts';
 import { loadLibrary, useLibrary } from '../data/library.ts';
 import { locale, t } from '../i18n.ts';
-import { redo, undo, usePrefs, useUi } from '../store.ts';
+import { deckCodeIn, decodeDeck } from '../domain/handoff.ts';
+import { open, redo, toast, undo, usePrefs, useUi } from '../store.ts';
 import { ActionsDialog } from './ActionsDialog.tsx';
 import { AddDialog } from './AddDialog.tsx';
 import { Board, Strip } from './Board.tsx';
@@ -75,20 +76,30 @@ export function App() {
   return hash.startsWith('#v=') ? <Shared key={hash} code={hash.slice(3)} /> : <Table key={lang} />;
 }
 
+/** A deck sent from Manahoard sits in the link. It is taken out, so that reloading does not bring it in again. */
+function receiveDeck() {
+  const code = deckCodeIn(location.hash);
+  if (!code) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  decodeDeck(code).then((handoff) => open({ type: 'add', tab: 'deck', handoff }), () => toast(t('deckLinkBad')));
+}
+
 function Table() {
   useWakeLock();
-  const { dialog: d, toast } = useUi();
+  const { dialog: d, toast: note } = useUi();
   const loading = useLibrary((s) => s.loading);
   const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW();
   useEffect(() => {
-    void loadLibrary();
+    // Tokens are looked up in the library, so it has to be there first.
+    void loadLibrary().then(receiveDeck);
+    addEventListener('hashchange', receiveDeck);
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
       e.preventDefault();
       if (e.shiftKey) redo(); else undo();
     };
     addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
+    return () => { removeEventListener('keydown', key); removeEventListener('hashchange', receiveDeck); };
   }, []);
   return (
     <div className="app">
@@ -96,14 +107,14 @@ function Table() {
       <main>
         <Board />
         <div className="toasts" role="status">
-          {toast && <p key={toast.id}>{toast.text}</p>}
+          {note && <p key={note.id}>{note.text}</p>}
           {loading && loading.total > 0 && <p>{t('refreshing', { n: loading.done, m: loading.total })}</p>}
           {fresh && <p>{t('update')}<button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></p>}
         </div>
       </main>
       <CombatBar />
       <Strip />
-      {d?.type === 'add' && <AddDialog tab={d.tab} />}
+      {d?.type === 'add' && <AddDialog key={d.handoff && JSON.stringify(d.handoff)} tab={d.tab} handoff={d.handoff} />}
       {d?.type === 'detail' && <DetailDialog key={d.id} id={d.id} n={d.n} />}
       {d?.type === 'count' && <CountDialog id={d.id} />}
       {d?.type === 'scope' && <ScopeDialog id={d.id} />}

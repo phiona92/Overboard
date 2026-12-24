@@ -21,7 +21,7 @@ It runs entirely in the browser, needs no account and keeps working without a co
 
 **Stacks that split.** Every tile is a pile of tokens in the same state. Choose whether a button affects all of them, one, or any number.
 
-**Finding tokens.** Search by name, type, size or rules text, by the card that makes the token, or paste a whole decklist. Any permanent can be copied too, with changes such as "not legendary" or a different size. You can also make up your own tokens.
+**Finding tokens.** Search by name, type, size or rules text, by the card that makes the token, or paste a whole decklist. [Manahoard](https://phiona92.github.io/Manahoard/), the collection app next door, can send its decks over. Any permanent can be copied too, with changes such as "not legendary" or a different size. You can also make up your own tokens.
 
 **Doublers and other effects.** Around 50 cards that change how many tokens or counters you get are built in, along with several hundred static bonuses. The app shows its maths and lets you overrule the result.
 

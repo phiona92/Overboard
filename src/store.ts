@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { emptyGame } from './domain/board.ts';
 import type { Mutation } from './domain/board.ts';
+import type { Handoff } from './domain/handoff.ts';
 import type { Effect, Game, TokenDef } from './domain/types.ts';
 
 const read = <T,>(key: string, fallback: T): T => {
@@ -89,6 +90,8 @@ interface Prefs {
 export const usePrefs = create<Prefs>(() =>
   read('prefs', { theme: 'system', lang: 'system', awake: true, opponents: ['', '', ''], favourites: [], recent: [], decks: [], activeDeck: null }));
 usePrefs.subscribe((s) => write('prefs', s));
+// A deck may arrive in another tab. Without this, the next change here would overwrite it.
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === 'tb.prefs' && e.newValue) usePrefs.setState(JSON.parse(e.newValue)); });
 
 export const toggleFavourite = (d: TokenDef) =>
   usePrefs.setState((s) => ({
@@ -112,7 +115,7 @@ export function importAll(text: string) {
 /* ---------- interface state ---------- */
 
 export type Dialog =
-  | { type: 'add'; tab?: 'token' | 'source' | 'card' | 'deck' | 'custom' }
+  | { type: 'add'; tab?: 'token' | 'source' | 'card' | 'deck' | 'custom'; handoff?: Handoff }
   | { type: 'detail'; id: string; n: number }
   | { type: 'count'; id: string }
   | { type: 'scope'; id: string }
