@@ -26,7 +26,7 @@ function useTheme() {
       const dark = oled || theme === 'dark' || (theme === 'system' && m.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.documentElement.toggleAttribute('data-oled', oled);
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', oled ? '#000000' : dark ? '#12252d' : '#cbd8da');
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', oled ? '#000000' : dark ? '#1e2227' : '#ffffff');
     };
     set();
     m.addEventListener('change', set);

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const bundled = [
   'react', 'react-dom', 'scheduler', 'zustand', 'lucide-react', 'qrcode-generator',
-  '@fontsource-variable/sofia-sans-semi-condensed', 'vite-plugin-pwa', 'workbox-window', 'workbox-core', 'workbox-precaching',
+  '@fontsource-variable/instrument-sans', 'vite-plugin-pwa', 'workbox-window', 'workbox-core', 'workbox-precaching',
   'workbox-routing', 'workbox-strategies', 'workbox-expiration', 'workbox-cacheable-response', 'idb',
 ];
 const mit = readFileSync('LICENSE', 'utf8').split('\n').slice(4).join('\n').trim();

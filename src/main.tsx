@@ -1,4 +1,4 @@
-import '@fontsource-variable/sofia-sans-semi-condensed';
+import '@fontsource-variable/instrument-sans/wdth.css';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { App } from './ui/App.tsx';
