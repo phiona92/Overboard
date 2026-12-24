@@ -37,7 +37,7 @@ export function Tile({ v, height, foot = 0, rail, selected, ready, attack, losse
           <Card className="pile" onClick={onCard} aria-label={onCard ? label : undefined} data-depth={Math.min(3, v.count)}>
             <CardArt img={height > 420 ? v.img?.replace('/grid/', '/display/') ?? null : v.img} name={v.name} type={v.type} text={v.text} colors={v.colors} />
           </Card>
-          {onCount ? <button className="count" onClick={onCount} aria-label={`${t('setCount')}: ${v.count}`}><span>{v.count}</span></button> : <span className="count"><span>{v.count}</span></span>}
+          {onCount ? <button className="count" onClick={onCount} aria-label={`${t('setCount')}: ${v.count}`}>×{v.count}</button> : <span className="count">×{v.count}</span>}
           <div className="marks">
             {v.counters.map(([k, n]) => (
               <span key={k} className={k === PLUS ? 'die plus' : k === '-1/-1' ? 'die minus' : 'die named'} title={`${counterLabel(k)}: ${n}`}>

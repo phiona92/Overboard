@@ -72,6 +72,9 @@ export async function refreshLibrary() {
   }
 }
 
+/** Workbox ends the names of its own caches with the folder the app runs in. */
+export const ownCache = (name: string, scope: string) => name === 'card-images' || (name.startsWith('workbox-') && name.endsWith(scope));
+
 /**
  * Throws away everything that can be downloaded again and starts the app afresh. The game, decks and
  * settings live in localStorage and are left alone. Returns false, untouched, if the app's own server
@@ -87,8 +90,10 @@ export async function clearCacheAndReload(): Promise<boolean> {
     return false;
   }
   await idb('readwrite', (s) => s.clear()).catch(() => undefined);
-  if ('caches' in window) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
-  if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).map((r) => r.unregister()));
+  // Other apps can live on the same address, such as Manahoard; their offline data is none of our business.
+  const scope = new URL('.', page).href;
+  if ('caches' in window) await Promise.all((await caches.keys()).filter((k) => ownCache(k, scope)).map((k) => caches.delete(k)));
+  if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).filter((r) => r.scope === scope).map((r) => r.unregister()));
   // Refreshes the browser's own copy of the two files that keep their name between versions.
   await Promise.all([page, `${import.meta.env.BASE_URL}data/tokens.json`].map((u) => fetch(u, { cache: 'reload' }).catch(() => undefined)));
   location.replace(page);

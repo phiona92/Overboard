@@ -1,3 +1,4 @@
+import { ownCache } from '../src/data/library.ts';
 import { describe, expect, it } from 'vitest';
 import type { CreateRequest } from '../src/domain/board.ts';
 import * as B from '../src/domain/board.ts';
@@ -311,5 +312,13 @@ describe('stale viewport of Chrome on the iPad', () => {
     expect(at(1373, 816, 1373, false)).toBeNull();
     expect(at(954, 816, 954, false)).toBeNull();
     expect(at(700, 900, 700, true)).toBeNull();
+  });
+});
+
+describe('clearing the cache', () => {
+  it('leaves other apps on the same address alone', () => {
+    const scope = 'https://example.org/Overboard/';
+    expect(['card-images', `workbox-precache-v2-${scope}`].every((k) => ownCache(k, scope))).toBe(true);
+    expect(['manahoard-images', 'manahoard-catalog', 'manahoard-precache-v2-https://example.org/Manahoard/', 'workbox-precache-v2-https://example.org/Other/'].some((k) => ownCache(k, scope))).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 /*
- * A neoprene playmat in petrol, worked with amber dice. Counters are dice, the pile number is a
- * d20 seen from above, P/T sits in the shape it has on the card. Everything else stays quiet.
+ * A neoprene playmat in petrol, worked with amber dice. Counters are dice, the pile number is an
+ * amber plate that opponents can read across the table, P/T sits in the shape it has on the card. Everything else stays quiet.
  */
 :root {
   --mat: #cbd8da;
@@ -148,9 +148,7 @@ img.art { background: #1b2225; }
 [data-tone='G'] { --a: #83b18a; --b: #d8e8da; }
 [data-tone='M'] { --a: #d3b55e; --b: #f1e6c2; }
 
-/* d20 from above */
-.count { position: absolute; z-index: 2; left: -.5em; top: 11%; width: 2.6em; height: 2.9em; font-size: 1.15em; display: grid; place-items: center; background: var(--ink); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
-.count span { display: grid; place-items: center; width: calc(100% - 5px); height: calc(100% - 6px); background: var(--amber); color: var(--on-amber); font-weight: 900; font-variant-numeric: tabular-nums; clip-path: inherit; }
+.count { position: absolute; z-index: 2; left: -.45em; top: 11.5%; min-width: 2.5em; height: 2.1em; padding: 0 .5em; font-size: 1.3em; line-height: 1; display: grid; place-items: center; border: max(2px, .11em) solid var(--ink); border-radius: .5em; background: var(--amber); color: var(--on-amber); font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Below the title bar, because the name matters on copies. */
 .is-tapped .count { top: -.2em; }
 /*
