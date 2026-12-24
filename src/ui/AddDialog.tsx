@@ -1,4 +1,4 @@
-import { ArrowLeft, Search, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, ClipboardPaste, Search, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as B from '../domain/board.ts';
@@ -157,10 +157,19 @@ function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?:
     setReport(r);
     setBusy(null);
   };
-  const run = async () => {
-    const code = deckCodeIn(text);
-    if (!code) return take(parseDeck(text), name);
+  const run = async (from = text) => {
+    const code = deckCodeIn(from);
+    if (!code) return take(parseDeck(from), name);
     try { const d = await decodeDeck(code); await take(d.cards, name.trim() || d.name, d.id); } catch { toast(t('deckLinkBad')); }
+  };
+  /** One tap for a deck copied in Manahoard. Installed on an iPhone, the clipboard is all the two apps share. */
+  const paste = async () => {
+    try {
+      const s = await navigator.clipboard.readText();
+      if (!s.trim()) return toast(t('pasteEmpty'));
+      setText(s);
+      if (deckCodeIn(s)) await run(s);
+    } catch { toast(t('pasteDenied')); }
   };
   useEffect(() => { if (handoff) void take(handoff.cards, handoff.name, handoff.id); }, [handoff]);
 
@@ -176,9 +185,10 @@ function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?:
     </div>}
     {adding ? <div className="form">
       {!decks.length && <p className="note">{t('deckEmpty')}</p>}
+      <button className="plain" disabled={!!busy} onClick={() => void paste()}><ClipboardPaste />{busy ?? t('pasteDeck')}</button>
       <label>{t('deckName')}<input value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label>{t('deckPaste')}<textarea rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={'1 Krenko, Mob Boss\n1 Doubling Season\n1 Pest Summoning'} spellCheck={false} /></label>
-      <button className="primary" disabled={!text.trim() || !!busy} onClick={run}>{busy ?? t('deckRead')}</button>
+      <button className="primary" disabled={!text.trim() || !!busy} onClick={() => void run()}>{busy ?? t('deckRead')}</button>
     </div> : deck && <>
       <Hits list={deck.tokens.map((x) => x.def)} choose={choose} from={(d) => deck.tokens.find((x) => x.def.key === d.key)!.from.join(', ')} />
       <button className="plain quiet" onClick={() => { usePrefs.setState({ decks: decks.filter((d) => d.id !== deck.id), activeDeck: null }); setAdding(decks.length === 1); }}><Trash2 />{t('deckDelete')}</button>

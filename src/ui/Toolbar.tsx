@@ -1,8 +1,9 @@
-import { Expand, FastForward, Group, History, Menu, Plus, QrCode, Redo2, RotateCcw, Settings, Skull, Sparkles, SquarePlus, Swords, Undo2 } from 'lucide-react';
+import { ArrowLeft, Expand, FastForward, Group, History, Menu, Plus, QrCode, Redo2, RotateCcw, Settings, Skull, Sparkles, SquarePlus, Swords, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import * as B from '../domain/board.ts';
 import { attackPotential, doomed } from '../domain/tokens.ts';
 import type { Game } from '../domain/types.ts';
+import { embedded, goBack } from '../embed.ts';
 import { t } from '../i18n.ts';
 import { act, newGame, open, redo, toast, undo, useGame, useUi } from '../store.ts';
 import type { Scope } from '../store.ts';
@@ -34,6 +35,7 @@ export function Toolbar() {
   const pick = (fn: () => void) => () => { setMenu(false); fn(); };
   return (
     <header className="bar">
+      {embedded() && <button className="icon back" onClick={goBack} aria-label={t('backTo')} title={t('backTo')}><ArrowLeft /></button>}
       <button className="primary" aria-label={t('addToken')} onClick={() => open({ type: 'add' })}><Plus /><span>{t('addToken')}</span></button>
       <button onClick={() => act(t('untapStep'), B.untapStep)}><RotateCcw /><span>{t('untapStep')}</span></button>
       <button onClick={endTurn}><FastForward /><span>{t('endTurn')}</span></button>
