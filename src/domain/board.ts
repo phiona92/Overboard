@@ -237,19 +237,31 @@ export function toggleAttack(g: Game, id: string, n: number | 'all'): Mutation {
   return mutate(g, id, n, () => ({ atk: target }));
 }
 
-/** The untouched rest of a stack that attacks only in part. */
-const restOf = (g: Game, s: Stack) => g.stacks.find((x) => x.id !== s.id && x.atk === null && mergeKey(x) === mergeKey({ ...s, atk: null }));
-export const attackPool = (g: Game, s: Stack) => s.count + (restOf(g, s)?.count ?? 0);
+/** The same tokens with another answer to "whom do you attack". */
+const siblingOf = (g: Game, s: Stack, atk: number | null) => g.stacks.find((x) => x.id !== s.id && x.atk === atk && mergeKey({ ...x, atk: null }) === mergeKey({ ...s, atk: null }));
 
-/** Moves tokens between an attacking stack and its rest, so that exactly n attack. */
-export function setAttackers(g: Game, id: string, n: number): Mutation {
+/** What choosing a number for this stack is about: how many attack, out of how many that could. */
+export function attackers(g: Game, id: string): { stack: Stack; n: number; all: number } | null {
   const s = g.stacks.find((x) => x.id === id);
-  if (!s || s.atk === null) return { game: g, id };
-  const rest = restOf(g, s), all = attackPool(g, s), want = Math.max(1, Math.min(n, all));
-  if (want === s.count) return { game: g, id };
-  const list = g.stacks.map((x) => (x === s ? { ...x, count: want } : x === rest ? { ...x, count: all - want } : x));
-  if (!rest) list.splice(g.stacks.indexOf(s) + 1, 0, { ...s, id: uid(), count: all - want, atk: null });
-  return { game: settle(g, list), id };
+  if (!s || !g.combat || (s.atk === null && !canAttack(g, s))) return null;
+  // Those that stayed behind belong to the part that already attacks the same player.
+  const stack = s.atk === null ? siblingOf(g, s, g.combat.target) ?? s : s;
+  const n = stack.atk === null ? 0 : stack.count;
+  return { stack, n, all: stack.atk === null ? stack.count : n + (siblingOf(g, stack, null)?.count ?? 0) };
+}
+
+/** Moves tokens between the attack and the rest, so that exactly n attack; 0 calls them all back. */
+export function setAttackers(g: Game, id: string, n: number): Mutation {
+  const now = attackers(g, id);
+  if (!now) return { game: g, id };
+  const { stack: s, all } = now, want = Math.max(0, Math.min(n, all));
+  if (want === now.n) return { game: g, id: s.id };
+  if (want === 0) return mutate(g, s.id, 'all', () => ({ atk: null }));
+  // The attackers keep their place, so that the controls stay under the finger.
+  const rest = s.atk === null ? undefined : siblingOf(g, s, null), atk = s.atk ?? g.combat!.target;
+  const list = g.stacks.map((x) => (x === s ? { ...x, atk, count: want } : x === rest ? { ...x, count: all - want } : x)).filter((x) => x.count > 0);
+  if (!rest && all > want) list.splice(g.stacks.indexOf(s) + 1, 0, { ...s, id: uid(), count: all - want, atk: null });
+  return { game: settle(g, list), id: s.id };
 }
 
 export const attackWithAll = (g: Game): Game =>

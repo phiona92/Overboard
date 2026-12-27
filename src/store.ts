@@ -137,19 +137,19 @@ export function change(label: string, record: number[], fn: (t: Table) => Table,
 }
 
 /** Changes the board of one seat. Whoever is being attacked from there sees the new numbers at once. */
-export function act(i: number, label: string, fn: (g: Game) => Game) {
+export function act(i: number, label: string, fn: (g: Game) => Game, extra: Partial<Entry> = {}) {
   change(label, [i], (t) => {
     const g = fn(t.seats[i].game);
     return g === t.seats[i].game ? t : T.syncHits(T.mapSeat(t, i, (s) => ({ ...s, game: g })), i);
-  });
+  }, extra);
 }
-export function actOn(i: number, label: string, fn: (g: Game) => Mutation): string {
+export function actOn(i: number, label: string, fn: (g: Game) => Mutation, extra: Partial<Entry> = {}): string {
   let id = '';
   act(i, label, (g) => {
     const m = fn(g);
     id = m.id;
     return m.game;
-  });
+  }, extra);
   return id;
 }
 /** Life, counters and the like. */
@@ -299,7 +299,7 @@ export interface SeatUi {
   toast: { text: string; id: number; undo?: boolean } | null;
   /** Text field the seat's own keyboard writes into. */
   field: string | null;
-  /** Attacking stack that offers to send only a part. */
+  /** Stack whose number of attackers is being chosen. */
   last: string | null;
 }
 const freshUi = (): SeatUi => ({ dialog: null, selected: null, scope: {}, toast: null, field: null, last: null });

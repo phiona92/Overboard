@@ -53,7 +53,7 @@ const en = {
   hTap: '{name}: tapped {n}', hUntap: '{name}: untapped {n}', hCounter: '{name}: {c}', hRemove: '{name}: {n} removed', hDie: '{name}: {n} died', hSac: '{name}: {n} sacrificed', hCreate: '{n} {name} created', hChange: '{name} changed', hCount: '{name}: amount {n}', hFx: 'Effects changed', hAttack: 'Attack declared', hCombat: 'Combat ended',
   // several players
   player: 'Player {n}', life: 'Life', lifeLess: '1 life less', lifeMore: '1 life more', clear: 'Clear', madeBy: 'From {name}', customSub: 'Subtypes, e.g. Zombie Knight',
-  attackWhom: 'Attacked player', partOf: '{n} of {m} attack', ofAll: 'of {m}', fewer: 'One attacker less', moreOf: 'One attacker more', setupHint: 'Players, seats and counters',
+  attackWhom: 'Attacked player', partOf: '{n} of {m} attack', ofAll: 'of {m}', fewer: 'One attacker less', moreOf: 'One attacker more', half: 'Half', setAttackers: 'Choose how many attack', setupHint: 'Players, seats and counters',
   erase: 'Delete', keyboard: 'Keyboard', shift: 'Capitals', space: 'Space', hideKeys: 'Hide keyboard', worstCmd: 'Highest commander damage', monarch: 'Monarch', initiative: 'Initiative',
   myCounters: 'My counters', cancelAttack: 'Cancel attack', createShort: 'Create', f_life: 'Life', f_cmd: 'Commander damage', f_poison: 'Poison', f_energy: 'Energy', f_xp: 'Experience',
   f_rad: 'Rad', f_tax: 'Commander tax', f_speed: 'Speed', f_storm: 'Storm', f_mono: 'Monarch and initiative', f_day: 'Day and night', taxHint: '+{n} mana', poisonHint: '10 is lethal',
@@ -119,7 +119,7 @@ const de: typeof en = {
   hTap: '{name}: {n} getappt', hUntap: '{name}: {n} enttappt', hCounter: '{name}: {c}', hRemove: '{name}: {n} entfernt', hDie: '{name}: {n} gestorben', hSac: '{name}: {n} geopfert', hCreate: '{n} {name} erzeugt', hChange: '{name} geändert', hCount: '{name}: Anzahl {n}', hFx: 'Effekte geändert', hAttack: 'Angriff erklärt', hCombat: 'Kampf beendet',
   player: 'Spieler {n}', life: 'Lebenspunkte', lifeLess: '1 Lebenspunkt weniger', lifeMore: '1 Lebenspunkt mehr', clear: 'Leeren', madeBy: 'Von {name}',
   customSub: 'Untertypen, z. B. Zombie Ritter', attackWhom: 'Angegriffener Spieler', partOf: '{n} von {m} greifen an', ofAll: 'von {m}', fewer: 'Ein Angreifer weniger',
-  moreOf: 'Ein Angreifer mehr', setupHint: 'Spieler, Plätze und Zähler', erase: 'Löschen', keyboard: 'Tastatur', shift: 'Großbuchstaben', space: 'Leertaste', hideKeys: 'Tastatur schließen',
+  moreOf: 'Ein Angreifer mehr', half: 'Hälfte', setAttackers: 'Anzahl der Angreifer wählen', setupHint: 'Spieler, Plätze und Zähler', erase: 'Löschen', keyboard: 'Tastatur', shift: 'Großbuchstaben', space: 'Leertaste', hideKeys: 'Tastatur schließen',
   worstCmd: 'Höchster Commander-Schaden', monarch: 'Monarch', initiative: 'Initiative', myCounters: 'Meine Zähler', cancelAttack: 'Angriff abbrechen', createShort: 'Erzeugen',
   f_life: 'Lebenspunkte', f_cmd: 'Commander-Schaden', f_poison: 'Gift', f_energy: 'Energie', f_xp: 'Erfahrung', f_rad: 'Verstrahlung', f_tax: 'Commander-Steuer', f_speed: 'Tempo',
   f_storm: 'Storm', f_mono: 'Monarch und Initiative', f_day: 'Tag und Nacht', taxHint: '+{n} Mana', poisonHint: '10 ist tödlich', speedHint: 'höchstens 4', stormHint: 'jeden Zug wieder 0',

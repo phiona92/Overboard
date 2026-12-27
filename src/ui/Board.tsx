@@ -1,4 +1,5 @@
 import { Ellipsis, Import, Minus, Plus, RotateCcw, RotateCw, Skull } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import * as B from '../domain/board.ts';
 import { fitGrid } from '../domain/layout.ts';
@@ -29,16 +30,57 @@ export function Buttons({ s, scope, all }: { s: Stack; scope: Scope; /** With th
   );
 }
 
-/** How many of a stack attack; the rest stays behind and can be sent at somebody else. */
-function Part({ s }: { s: Stack }) {
-  const seat = useSeat(), all = B.attackPool(seat.game(), s);
-  if (all < 2) return null;
-  const set = (n: (now: Stack) => number) => seat.act(t('attack'), (g) => { const now = g.stacks.find((x) => x.id === s.id); return now ? B.setAttackers(g, s.id, n(now)).game : g; });
+const QUICK = [1, 5, 10, 20, 50, 100];
+
+/**
+ * The number on a card, opened up: how many of the stack attack. The rest stays behind and can be sent at somebody else.
+ * It lies above the whole seat, because it is wider than a small card and must not be cut off where the board scrolls.
+ */
+function Part({ id, gap }: { id: string; gap: HubGap | null }) {
+  const seat = useSeat(), box = useRef<HTMLDivElement>(null);
+  const now = B.attackers(useGame(), id);
+  useLayoutEffect(() => {
+    const el = box.current, mat = el?.offsetParent as HTMLElement | null, from = mat?.querySelector<HTMLElement>('.tile.is-open .count');
+    if (!el || !mat || !from) return;
+    // Offsets, unlike rectangles on the screen, do not care which way the seat is turned.
+    const place = () => {
+      let x = 0, y = 0;
+      for (let e: HTMLElement | null = from; e && e !== mat; e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop; }
+      y -= mat.querySelector('.grid-wrap')?.scrollTop ?? 0;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      x = Math.max(6, Math.min(x, mat.clientWidth - w - 6));
+      const hit = gap && !gap.bottom && (gap.side === 'left' ? x < gap.w : gap.side === 'right' ? x + w > mat.clientWidth - gap.w : Math.abs(x + w / 2 - mat.clientWidth / 2) < (w + gap.w) / 2);
+      y = Math.max(hit ? gap.h : 6, Math.min(y, mat.clientHeight - h - 6));
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+    };
+    place();
+    const o = new ResizeObserver(place), wrap = mat.querySelector('.grid-wrap');
+    o.observe(mat);
+    if (wrap) { o.observe(wrap); wrap.addEventListener('scroll', place); }
+    return () => { o.disconnect(); wrap?.removeEventListener('scroll', place); };
+  });
+  if (!now) return null;
+  const { n, all, stack } = now, half = Math.floor(all / 2);
+  // Quick changes form one step of undo.
+  const set = (to: (n: number) => number, then?: 'close') => {
+    const next = seat.actOn(t('attack'), (g) => { const x = B.attackers(g, id); return x ? B.setAttackers(g, id, to(x.n)) : { game: g, id }; }, { streak: `attackers ${stack.def}` });
+    seat.setUi({ last: then ? null : next || id });
+  };
+  const quick = QUICK.filter((x) => x < all && x !== half).slice(-3);
   return (
-    <div className="part" role="group" aria-label={t('partOf', { n: s.count, m: all })}>
-      <Hold onStep={() => set((x) => x.count - 1)} disabled={s.count <= 1} aria-label={t('fewer')}><Minus /></Hold>
-      <button onClick={() => set((x) => (x.count > 1 ? 1 : all))} aria-label={t('partOf', { n: s.count, m: all })}><b>{s.count}</b><small>{t('ofAll', { m: all })}</small></button>
-      <Hold onStep={() => set((x) => x.count + 1)} disabled={s.count >= all} aria-label={t('moreOf')}><Plus /></Hold>
+    <div ref={box} className="part" role="group" aria-label={t('partOf', { n, m: all })}>
+      <div>
+        <Hold onStep={() => set((x) => x - 1)} disabled={n <= 0} aria-label={t('fewer')}><Minus /></Hold>
+        <button className="now" onClick={() => seat.setUi({ last: null })} aria-label={`${t('partOf', { n, m: all })}. ${t('close')}`}><b>{n}</b><small>{t('ofAll', { m: all })}</small></button>
+        <Hold onStep={() => set((x) => x + 1)} disabled={n >= all} aria-label={t('moreOf')}><Plus /></Hold>
+      </div>
+      {/* A number picked here is a full answer; plus and minus are not, so they leave the choice open. */}
+      <div className="quick">
+        {quick.map((x) => <button key={x} aria-pressed={n === x} onClick={() => set(() => x, 'close')}>{x}</button>)}
+        {half > 1 && <button aria-pressed={n === half} onClick={() => set(() => half, 'close')} aria-label={`${t('half')}: ${half}`}>{t('half')}</button>}
+        <button aria-pressed={n === all} onClick={() => set(() => all, 'close')}>{t('all')}</button>
+      </div>
     </div>
   );
 }
@@ -50,20 +92,16 @@ export function Board({ gap }: { gap: HubGap | null }) {
   const tiles = g.stacks.filter((s) => !isResource(g, s));
   const views = new Map(tiles.map((s) => [s.id, toView(g, s.id)]));
   const space = size.w > 900 ? 18 : shared ? 14 : 18;
-  // Sending a part of the last stack splits it, and the cards should not shrink under the finger then.
-  const phase = g.combat?.phase, marked = phase === 'declare' ? tiles.find((s) => s.id === last && s.atk !== null) : undefined;
-  const spare = marked && marked.count > 1 && B.attackPool(g, marked) === marked.count ? 1 : 0;
+  const phase = g.combat?.phase, part = phase === 'declare' && last ? B.attackers(g, last) : null;
+  // Sending a part splits the stack, and the cards should not shrink under the finger then.
+  const spare = part && (part.n === 0 || part.n === part.all) ? 1 : 0;
   const grid = fitGrid(tiles.length + spare, size.w, size.h, { gap: space, minH: shared ? 88 : 118, allowRail: !shared && size.w > 560, notes: [...views.values()].some((v) => v.origin) });
   const clash = legendClash(g);
 
   const onCard = (s: Stack) => {
     if (phase === 'declare') {
-      // A second look at a stack that already attacks brings up its number instead of calling it back.
-      if (s.atk === g.combat!.target && last !== s.id) return seat.setUi({ last: s.id });
-      if (s.atk === null && !canAttack(g, s)) return;
-      const back = s.atk === g.combat!.target;
-      const id = seat.actOn(t('attack'), (x) => B.toggleAttack(x, s.id, 'all'));
-      seat.setUi({ last: back ? null : id });
+      seat.setUi({ last: null });
+      if (s.atk !== null || canAttack(g, s)) seat.act(t('attack'), (x) => B.toggleAttack(x, s.id, 'all').game);
     } else if (phase === 'fight' && s.atk !== null) seat.act(t('losses'), (x) => B.markLoss(x, s.id));
     else if (grid.rail) seat.open({ type: 'detail', id: s.id, n: s.count });
     else seat.setUi({ selected: selected === s.id ? null : s.id });
@@ -71,8 +109,14 @@ export function Board({ gap }: { gap: HubGap | null }) {
 
   // The turn button covers a corner or the middle of the far edge. Room is given where it costs the least.
   const pad: CSSProperties = !gap || gap.bottom ? {} : gap.beside ? { [gap.side === 'left' ? 'marginLeft' : 'marginRight']: gap.w > 60 || gap.h > 60 ? gap.w + (gap.side === 'left' ? 4 : 10) : 34 } : { marginTop: gap.h };
-  return (
-    <div ref={ref} className={grid.scroll ? 'grid-wrap scrolls' : 'grid-wrap'} style={pad}>
+  /** In combat the number is about attackers, where there is a choice. */
+  const onCount = (s: Stack) => {
+    if (phase !== 'declare') return () => seat.open({ type: 'count', id: s.id });
+    const x = B.attackers(g, s.id);
+    return x && x.all > 1 ? () => seat.setUi({ last: part?.stack.id === x.stack.id ? null : x.stack.id }) : undefined;
+  };
+  return <>
+    <div ref={ref} onClick={(e) => { if (part && !(e.target as Element).closest('.tile')) seat.setUi({ last: null }); }} className={grid.scroll ? 'grid-wrap scrolls' : 'grid-wrap'} style={pad}>
       {tiles.length === 0 ? <Empty /> : (
         <div className="grid" style={{ gridTemplateColumns: `repeat(${grid.cols}, auto)`, gap: space }}>
           {tiles.map((s) => {
@@ -84,13 +128,13 @@ export function Board({ gap }: { gap: HubGap | null }) {
                 ready={phase === 'declare' && s.atk === null && canAttack(g, s)}
                 attack={s.atk === null ? null : rivals.find((r) => r.id === s.atk)?.name ?? ''}
                 losses={g.combat?.losses[s.id]}
-                part={s === marked && <Part s={s} />}
+                choosing={phase === 'declare'} open={s === part?.stack}
                 pinned={!!s.pin} legend={clash.has(faceOf(g, s).name)}
                 leave={s.leave && t(s.leave === 'sac' ? 'leaveSac' : 'leaveExile')}
                 doom={doom && t(doom === 'toughness' ? 'diesT' : 'diesD')}
                 onDoom={() => leave(seat, s, 'all', 'die')}
                 onCard={() => onCard(s)}
-                onCount={phase === 'declare' ? undefined : () => seat.open({ type: 'count', id: s.id })}
+                onCount={onCount(s)}
                 rail={grid.rail && <div className="rail"><Buttons s={s} scope={scopeOf(s, scope)} /></div>}
               />
             );
@@ -98,7 +142,8 @@ export function Board({ gap }: { gap: HubGap | null }) {
         </div>
       )}
     </div>
-  );
+    {part && <Part id={part.stack.id} gap={gap} />}
+  </>;
 }
 
 function Empty() {

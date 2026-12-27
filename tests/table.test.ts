@@ -28,17 +28,35 @@ function attack(by: number, to: number, n: number) {
 
 describe('sending a part of a stack', () => {
   it('moves tokens in and out of the attack', () => {
-    let g = B.startCombat(pests(8), 1);
-    const m = B.toggleAttack(g, g.stacks[0].id, 'all');
-    const part = B.setAttackers(m.game, m.id, 3);
-    g = part.game;
+    let g = B.startCombat(pests(8), 1), id = g.stacks[0].id;
     const sent = () => g.stacks.filter((s) => s.atk === 1).reduce((a, s) => a + s.count, 0);
-    expect([sent(), g.stacks.reduce((a, s) => a + s.count, 0)]).toEqual([3, 8]);
-    g = B.setAttackers(g, part.id, 5).game;
-    expect(sent()).toBe(5);
-    // The last one stays: a tap on the stack takes it out altogether.
-    g = B.setAttackers(g, g.stacks.find((s) => s.atk === 1)!.id, 0).game;
-    expect(sent()).toBe(1);
+    const set = (n: number) => { const m = B.setAttackers(g, id, n); g = m.game; id = m.id; };
+    for (const n of [3, 5, 8, 1, 0, 4, 99]) {
+      set(n);
+      expect([sent(), g.stacks.reduce((a, s) => a + s.count, 0)]).toEqual([Math.min(n, 8), 8]);
+      expect(B.attackers(g, id)).toMatchObject({ n: Math.min(n, 8), all: 8 });
+    }
+    expect(g.stacks).toHaveLength(1);
+  });
+  it('keeps the attackers in their place', () => {
+    const g = B.startCombat(pests(8), 1), m = B.setAttackers(g, g.stacks[0].id, 1);
+    expect(m.game.stacks.map((s) => [s.atk, s.count])).toEqual([[1, 1], [null, 7]]);
+    expect(m.game.stacks[0].id).toBe(m.id);
+    expect(B.setAttackers(m.game, m.id, 0).game.stacks.map((s) => s.count)).toEqual([8]);
+  });
+  it('sees both parts of a stack as one choice, and leaves other attacks alone', () => {
+    let g = B.startCombat(pests(8), 1);
+    g = B.setAttackers(g, g.stacks[0].id, 3).game;
+    const rest = () => g.stacks.find((s) => s.atk === null)!.id;
+    expect(B.attackers(g, rest())).toMatchObject({ n: 3, all: 8 });
+    g = { ...g, combat: { ...g.combat!, target: 2 } };
+    expect(B.attackers(g, rest())).toMatchObject({ n: 0, all: 5 });
+    g = B.setAttackers(g, rest(), 2).game;
+    expect(g.stacks.map((s) => [s.atk, s.count]).sort()).toEqual([[null, 3], [1, 3], [2, 2]].sort());
+  });
+  it('offers no choice for tokens that cannot attack', () => {
+    const g = B.startCombat(pests(4), 1);
+    expect(B.attackers(B.setTapped(g, g.stacks[0].id, 'all', true).game, g.stacks[0].id)).toBeNull();
   });
 });
 

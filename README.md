@@ -29,7 +29,7 @@ It runs entirely in the browser, needs no account and keeps working without a co
 
 **Doublers and other effects.** Around 50 cards that change how many tokens or counters you get are built in, along with several hundred static bonuses. The app shows its maths and lets you overrule the result.
 
-**Attacks.** Send a whole stack or only a part of it, at one opponent or several. On a shared screen the damage appears in front of the player it is meant for, who takes it, corrects it for blocks or waves it off. It has to be dealt with before the turn ends.
+**Attacks.** Touch a card to send the whole stack, or its number to send only some, at one opponent or several. On a shared screen the damage appears in front of the player it is meant for, who takes it, corrects it for blocks or waves it off. It has to be dealt with before the turn ends.
 
 **Life and counters, if you want them.** Life, commander damage, poison, energy, experience, rad, commander tax, speed, storm, monarch, initiative, day and night. All of them are off until you switch them on.
 

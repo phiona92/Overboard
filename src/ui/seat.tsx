@@ -16,7 +16,7 @@ export function bind(i: number) {
   return {
     i,
     act: (label: string, fn: (g: Game) => Game) => S.act(i, label, fn),
-    actOn: (label: string, fn: (g: Game) => Mutation) => S.actOn(i, label, fn),
+    actOn: (label: string, fn: (g: Game) => Mutation, extra?: Partial<S.Entry>) => S.actOn(i, label, fn, extra),
     actSeat: (label: string, fn: (s: Seat) => Seat, streak?: string) => S.actSeat(i, label, fn, streak ? { streak } : {}),
     undo: (steps?: number) => S.undo(i, steps),
     redo: () => S.redo(i),
