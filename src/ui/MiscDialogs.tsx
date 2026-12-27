@@ -26,9 +26,8 @@ export function CountDialog({ id }: { id: string }) {
     <Modal title={`${name}: ${t('setCount')}`}>
       <NumberPad start={s.count}>{(n) => n < s.count
         ? <><button className="danger" onClick={() => { leave(seat, s, s.count - n, 'die'); seat.close(); }}>{t('theyDied')}: {s.count - n}</button><button className="plain" onClick={() => { leave(seat, s, s.count - n, 'gone'); seat.close(); }}>{t('justRemove')}</button></>
-        : <button className="primary" disabled={n === s.count} onClick={() => set(n)}>{t('set')}</button>}
+        : <><p className="note">{t('setCountHint')}</p><button className="primary" disabled={n === s.count} onClick={() => set(n)}>{t('set')}</button></>}
       </NumberPad>
-      <p className="note">{t('setCountHint')}</p>
     </Modal>
   );
 }

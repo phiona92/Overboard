@@ -404,15 +404,24 @@ p.origin { line-height: 1.25; color: var(--soft); }
 .fx-hits button { width: 100%; min-height: 48px; padding: 5px 8px; display: flex; gap: 12px; align-items: center; text-align: left; border-radius: 8px; }
 .fx-hits button:active { background: var(--rule); }
 
-.pad { display: grid; gap: 10px; justify-items: center; }
-.pad-top { display: grid; grid-template-columns: 60px minmax(110px, auto) 60px; align-items: center; justify-items: center; }
-.pad-top button { width: 60px; height: 48px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
-.pad-out { font-size: 2.7rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+/*
+ * Number, steps and actions on the left, digits on the right, on the same four rows. The rows share the
+ * height the seat has left, so nothing scrolls.
+ */
+.pad { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px; width: 100%; max-width: 480px; height: clamp(168px, 100cqh - 160px, 272px); margin: 0 auto; }
+.pad-side, .pad-keys { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 7px; min-height: 0; }
+.pad-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pad-keys button:nth-child(10) { grid-column: span 2; }
+.pad-out { place-self: center; font-size: 2.7rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pad-out.ghost { color: var(--soft); }
-.pad-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(100%, 340px); }
-.pad-keys button { height: 48px; border: 1px solid var(--edge); border-radius: 8px; font-size: 1.4rem; font-weight: 600; background: var(--surface); }
-:is(.pad-top, .pad-keys) button:active { background: var(--rule); }
-.pad-go { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.pad-step { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+:is(.pad-keys, .pad-step) button { display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); font-size: 1.5rem; font-weight: 600; }
+:is(.pad-keys, .pad-step) button:active { background: var(--rule); }
+.pad-go { grid-row: span 2; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 7px; min-height: 0; }
+.pad-go button { min-height: 0; padding: 0 8px; }
+.pad-go .note { align-self: center; margin: 0; text-align: center; font-size: 13px; line-height: 1.25; }
+.full .modal-body:has(.pad) { display: flex; flex-direction: column; }
+.full .pad { flex: 0 1 272px; height: auto; min-height: 0; }
 .log button { width: 100%; min-height: 46px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
 .log time { color: var(--soft); font-variant-numeric: tabular-nums; }
 .qr { width: min(340px, 100%); margin: 14px auto; background: #fff; border-radius: 12px; overflow: hidden; }
@@ -596,12 +605,11 @@ p.origin { line-height: 1.25; color: var(--soft); }
   .shared .modal-head { min-height: 56px; padding-top: 5px; padding-bottom: 5px; }
   .shared .modal-body { padding-top: 10px; }
   .shared .modal-foot { padding: 6px 12px; }
-  .pad { gap: 8px; } .pad + .note { margin: 6px 0 0; }
   .shared h3 { margin: 10px 0 6px; }
   .search { margin: 8px 0; }
   .hit { min-height: 100px; } .hit .art { width: 62px; height: 87px; }
 }
-@container seat (max-height: 400px) { .shared .modal-body:has(.pad) { padding-bottom: 8px; } .pad + .note { display: none; } }
+@container seat (max-height: 400px) { .shared .modal-body:has(.pad) { padding-bottom: 8px; } }
 @container seat (max-height: 620px) {
   .strip .seg { display: none; }
   .strip .modal-body { display: flex; gap: 10px; overflow: auto hidden; padding: 8px 10px; }

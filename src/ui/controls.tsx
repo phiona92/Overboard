@@ -1,4 +1,4 @@
-import { Minus, Plus, X } from 'lucide-react';
+import { Delete, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { t } from '../i18n.ts';
@@ -115,15 +115,18 @@ export function NumberPad({ start, max = 99999, children }: { start: number; max
   const key = (d: string) => setText((x) => String(Math.min(max, parseInt(x + d, 10))));
   return (
     <div className="pad">
-      <div className="pad-top">
-        <button onClick={() => setText(String(Math.max(0, n - 1)))} aria-label="−1"><Minus /></button>
+      <div className="pad-side">
         <output className={text === '' ? 'pad-out ghost' : 'pad-out'}>{n}</output>
-        <button onClick={() => setText(String(Math.min(max, n + 1)))} aria-label="+1"><Plus /></button>
+        <div className="pad-step">
+          <button onClick={() => setText(String(Math.max(0, n - 1)))} aria-label="−1"><Minus /></button>
+          <button onClick={() => setText(String(Math.min(max, n + 1)))} aria-label="+1"><Plus /></button>
+        </div>
+        <div className="pad-go">{children(n)}</div>
       </div>
       <div className="pad-keys">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => <button key={d} onClick={() => key(d)}>{d}</button>)}
+        <button disabled={text === ''} onClick={() => setText(text.slice(0, -1))} aria-label={t('deleteDigit')}><Delete /></button>
       </div>
-      <div className="pad-go">{children(n)}</div>
     </div>
   );
 }

@@ -29,7 +29,7 @@ const en = {
   pumpEot: 'Until end of turn', addCounter: 'Add counter', otherCounter: 'Other counter', keywords: 'Keywords', permanent: 'Permanent', eot: 'Until end of turn', copyThis: 'Create copy', copyHint: 'Populate: without counters and boosts, with token effects',
   state: 'State', pin: 'Keep apart', animated: 'Creature until end of turn', transform: 'Transform', rules: 'Rules text', noRules: 'No rules text',
   bounce: 'Leaves otherwise', removeTitle: 'Remove', changePrint: 'Change print', gone: 'This stack is no longer on the board.', withFx: 'Use counter effects',
-  setCount: 'Change amount', setCountHint: 'Corrects the number without token effects.', theyDied: 'They died', justRemove: 'Just remove', scopeTitle: 'How many tokens?',
+  setCount: 'Change amount', deleteDigit: 'Delete last digit', setCountHint: 'Corrects the number without token effects.', theyDied: 'They died', justRemove: 'Just remove', scopeTitle: 'How many tokens?',
   // effects
   fxTokens: 'Tokens ×{n}', fxSearch: 'Card name, e.g. Doubling Season', fxOwn: 'Own bonus', fxCopies: 'Copies', fxAdd: 'Add', fxEmpty: 'Add doublers, counter effects and bonuses. They apply when tokens are created and to the values shown.',
   fxPaper: 'On paper', fxPaperHint: 'Count for tokens such as Constructs, and for X.', fxSub: 'Creature type (optional)', fxFilterAll: 'all creatures',
@@ -100,7 +100,7 @@ const de: typeof en = {
   pumpEot: 'Bis zum Zugende', addCounter: 'Marke dazu', otherCounter: 'Andere Marke', keywords: 'Schlüsselwörter', permanent: 'Dauerhaft', eot: 'Bis zum Zugende', copyThis: 'Kopie erzeugen', copyHint: 'Populate: ohne Marken und Boni, mit Token-Effekten',
   state: 'Zustand', pin: 'Getrennt halten', animated: 'Kreatur bis zum Zugende', transform: 'Transformieren', rules: 'Regeltext', noRules: 'Kein Regeltext',
   bounce: 'Verlässt es anders', removeTitle: 'Entfernen', changePrint: 'Druck ändern', gone: 'Dieser Stapel liegt nicht mehr auf dem Board.', withFx: 'Marken-Effekte nutzen',
-  setCount: 'Anzahl ändern', setCountHint: 'Korrigiert die Zahl ohne Token-Effekte.', theyDied: 'Gestorben', justRemove: 'Nur entfernen', scopeTitle: 'Wie viele Tokens?',
+  setCount: 'Anzahl ändern', deleteDigit: 'Letzte Ziffer löschen', setCountHint: 'Korrigiert die Zahl ohne Token-Effekte.', theyDied: 'Gestorben', justRemove: 'Nur entfernen', scopeTitle: 'Wie viele Tokens?',
   fxTokens: 'Tokens ×{n}', fxSearch: 'Kartenname, z. B. Doubling Season', fxOwn: 'Eigener Bonus', fxCopies: 'Anzahl', fxAdd: 'Hinzufügen', fxEmpty: 'Füge Verdoppler, Marken-Effekte und Boni hinzu. Sie gelten beim Erzeugen und für die angezeigten Werte.',
   fxPaper: 'Auf Papier', fxPaperHint: 'Zählen für Tokens wie Konstrukte und für X.', fxSub: 'Kreaturentyp (optional)', fxFilterAll: 'alle Kreaturen',
   dToken: '×{n} Tokens', dTokenAdd: '+{n} Token', dCounter: '×{n} Marken', dCounterAdd: '{n} Marke', dTrio: 'Hinweis, Speise und Schatz zusammen', dExtraE: 'dazu ein {name}', dExtraT: 'dazu je ein {name}', dSwap: 'wird zu {name}', dEtb: '+1/+1-Marke auf jede Kreatur pro Kreatur, die ins Spiel kommt',
