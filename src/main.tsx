@@ -6,6 +6,7 @@ import { embedded } from './embed.ts';
 import { watchViewport } from './viewport.ts';
 
 // Inside Manahoard the page has the size of its frame, not of the screen.
-if (!embedded()) watchViewport();
+if (embedded()) document.documentElement.classList.add('framed');
+else watchViewport();
 
 createRoot(document.getElementById('root')!).render(<App />);

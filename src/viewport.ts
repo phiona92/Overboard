@@ -20,6 +20,16 @@ export function staleSize(r: Reported): { w: number; h: number } | null {
   return { w: portrait ? short : long, h: (portrait ? long : short) - Math.max(0, bars) };
 }
 
+/**
+ * Installed on an iPhone, the page sometimes ends above the home indicator and still reports the inset
+ * for it. The distance would then be kept twice. What is missing from the screen is normally the status
+ * bar alone, less than 30 px more than the inset; with a band below it is the inset more.
+ */
+export function endsAbove(r: { innerW: number; innerH: number; screenA: number; screenB: number; inset: number }): boolean {
+  if (!r.inset || r.innerH < r.innerW || Math.max(r.screenA, r.screenB) > 1000) return false;
+  return Math.max(r.screenA, r.screenB) - r.innerH - r.inset >= 44;
+}
+
 function isPortrait(): boolean | null {
   const type = screen.orientation?.type;
   if (type) return type.startsWith('portrait');
@@ -37,6 +47,10 @@ export function watchViewport() {
       screenA: screen.width, screenB: screen.height, portrait: isPortrait(),
     });
     root.classList.toggle('stale-viewport', !!fix);
+    root.classList.toggle('clear-below', endsAbove({
+      innerW: window.innerWidth, innerH: window.innerHeight, screenA: screen.width, screenB: screen.height,
+      inset: parseFloat(getComputedStyle(root).getPropertyValue('--inset-below')) || 0,
+    }));
     if (fix) {
       root.style.setProperty('--app-w', `${fix.w}px`);
       root.style.setProperty('--app-h', `${fix.h}px`);

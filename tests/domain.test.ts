@@ -11,7 +11,7 @@ import type { Game } from '../src/domain/types.ts';
 import { MINUS, PLUS } from '../src/domain/types.ts';
 import { IndexBuilder, cardDef, copyVariant, parseAnthem, tokenDefs } from '../src/data/convert.ts';
 import type { SfCard } from '../src/data/convert.ts';
-import { staleSize } from '../src/viewport.ts';
+import { endsAbove, staleSize } from '../src/viewport.ts';
 import { seedToken } from '../src/data/seed.ts';
 
 const find = seedToken;
@@ -321,4 +321,15 @@ describe('clearing the cache', () => {
     expect(['card-images', `workbox-precache-v2-${scope}`].every((k) => ownCache(k, scope))).toBe(true);
     expect(['manahoard-images', 'manahoard-catalog', 'manahoard-precache-v2-https://example.org/Manahoard/', 'workbox-precache-v2-https://example.org/Other/'].some((k) => ownCache(k, scope))).toBe(false);
   });
+});
+
+describe('bottom edge of an installed iPhone app', () => {
+  const at = (innerW: number, innerH: number, inset: number) => endsAbove({ innerW, innerH, screenA: 402, screenB: 874, inset });
+  it('notices a page that already ends above the home indicator', () => expect(at(402, 778, 34)).toBe(true));
+  it('keeps the distance on a page that reaches the bottom', () => {
+    expect(at(402, 874, 34)).toBe(false);
+    expect(at(402, 812, 34)).toBe(false);
+    expect(at(874, 402, 21)).toBe(false);
+  });
+  it('has nothing to do without an inset', () => expect(at(402, 778, 0)).toBe(false));
 });

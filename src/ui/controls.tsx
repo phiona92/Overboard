@@ -115,12 +115,13 @@ export function NumberPad({ start, max = 99999, children }: { start: number; max
   const key = (d: string) => setText((x) => String(Math.min(max, parseInt(x + d, 10))));
   return (
     <div className="pad">
-      <output className={text === '' ? 'pad-out ghost' : 'pad-out'}>{n}</output>
+      <div className="pad-top">
+        <button onClick={() => setText(String(Math.max(0, n - 1)))} aria-label="−1"><Minus /></button>
+        <output className={text === '' ? 'pad-out ghost' : 'pad-out'}>{n}</output>
+        <button onClick={() => setText(String(Math.min(max, n + 1)))} aria-label="+1"><Plus /></button>
+      </div>
       <div className="pad-keys">
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => key(d)}>{d}</button>)}
-        <button onClick={() => setText(String(Math.max(0, n - 1)))} aria-label="−1">−</button>
-        <button onClick={() => key('0')}>0</button>
-        <button onClick={() => setText(String(Math.min(max, n + 1)))} aria-label="+1">+</button>
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => <button key={d} onClick={() => key(d)}>{d}</button>)}
       </div>
       <div className="pad-go">{children(n)}</div>
     </div>

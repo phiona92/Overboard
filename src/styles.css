@@ -4,6 +4,7 @@
  * plate that opponents can read across the table, red is for fighting and dying.
  */
 :root {
+  --inset-below: env(safe-area-inset-bottom, 0px);
   --ground: #f3f4f6; --surface: #ffffff; --ink: #17191c; --soft: #4a5058;
   --line: #dadde2; --edge: #c6cad1; --rule: #e6e8eb;
   --pick: #1f6fd6; --pick-bg: #e6f0fc;
@@ -55,6 +56,9 @@ small { font-size: .82em; }
   overflow: hidden; background: var(--surface); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .table { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) max(0px, calc(env(safe-area-inset-bottom) - 12px)) env(safe-area-inset-left); overflow: hidden; }
+/* The page already ends above the home indicator, or the frame around it keeps the distance. */
+.clear-below .table { bottom: 0; }
+.framed .table { inset: 0; }
 /* Two fingers are two players, so pinching never zooms. */
 .several, .several * { touch-action: pan-x pan-y; }
 .several { background: var(--edge); }
@@ -400,12 +404,14 @@ p.origin { line-height: 1.25; color: var(--soft); }
 .fx-hits button { width: 100%; min-height: 48px; padding: 5px 8px; display: flex; gap: 12px; align-items: center; text-align: left; border-radius: 8px; }
 .fx-hits button:active { background: var(--rule); }
 
-.pad { display: grid; gap: 12px; justify-items: center; }
-.pad-out { font-size: 3.4rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pad { display: grid; gap: 10px; justify-items: center; }
+.pad-top { display: grid; grid-template-columns: 60px minmax(110px, auto) 60px; align-items: center; justify-items: center; }
+.pad-top button { width: 60px; height: 48px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.pad-out { font-size: 2.7rem; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pad-out.ghost { color: var(--soft); }
-.pad-keys { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; }
-.pad-keys button { height: 58px; border: 1px solid var(--edge); border-radius: 8px; font-size: 1.6rem; font-weight: 600; background: var(--surface); }
-.pad-keys button:active { background: var(--rule); }
+.pad-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(100%, 340px); }
+.pad-keys button { height: 48px; border: 1px solid var(--edge); border-radius: 8px; font-size: 1.4rem; font-weight: 600; background: var(--surface); }
+:is(.pad-top, .pad-keys) button:active { background: var(--rule); }
 .pad-go { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .log button { width: 100%; min-height: 46px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; border-bottom: 1px solid var(--line); }
 .log time { color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -554,9 +560,22 @@ p.origin { line-height: 1.25; color: var(--soft); }
   .edge.fighting .grow { flex: 1; }
 }
 @container seat (max-width: 500px) {
+  /* One low row. What is only there at times, such as counters and resources, gets a second one above it. */
+  .edge { min-height: 50px; padding: 4px 8px; }
+  .edge .key, .edge .icon { height: 42px; }
+  .edge .icon.slim { width: 40px; }
+  .edge .plate { height: 42px; min-width: 56px; } .edge .plate b { font-size: 23px; }
+  .edge .life > button:not(.life-main) { width: 36px; height: 42px; }
+  .edge .minis { height: 36px; } .edge .resource { height: 36px; font-size: 16px; }
   .shared .edge:not(.dock) { flex-wrap: wrap; gap: 4px 6px; }
-  .shared .edge-info, .shared .edge-keys { flex: 1 1 100%; }
+  .shared :is(.edge-info, .edge-keys) { display: contents; }
+  .shared :is(.minis, .resources, .edge-keys .red) { order: -1; }
+  .shared .edge-keys .red { height: 36px; margin-left: auto; }
+  .shared .resources { flex: 0 1 auto; } .shared .resources:empty { display: none; }
+  .shared .edge:has(.edge-info):has(.minis, .resource, .edge-keys .red)::before { content: ''; flex-basis: 100%; }
   .shared .edge-keys .grow { flex: 1; }
+  .shared .fight:not(:has(.sums > span + span, .sums > span > small)) { flex-wrap: nowrap; }
+  .shared .fight:not(:has(.sums > span + span, .sums > span > small)) :is(.sums, .key) { flex: none; }
   .setup { grid-template-columns: 1fr; gap: 12px; }
   .setup-card { position: static; grid-template-columns: 104px 1fr; align-items: start; }
   .lives { grid-template-columns: 1fr; }
@@ -564,7 +583,9 @@ p.origin { line-height: 1.25; color: var(--soft); }
   .items { grid-template-columns: 1fr 1fr; }
   .bar p { min-width: calc(100% - 90px); } .bar .key { flex: 1; }
   .shared .modal-head .pill { font-size: 0; gap: 0; padding: 0; width: 44px; height: 44px; justify-content: center; }
-  .shared .toasts:not(.high) { bottom: 122px; }
+  .solo .toasts:not(.high) { bottom: 112px; }
+  .shared .toasts:not(.high) { bottom: 60px; }
+  .shared:has(.edge-info :is(.minis, .resource), .edge-keys .red) .toasts:not(.high) { bottom: 100px; }
 }
 @container seat (max-width: 380px) {
   .solo .key { padding: 0 5px; gap: 4px; font-size: 13.5px; letter-spacing: -.02em; white-space: normal; line-height: 1.1; }
@@ -575,10 +596,12 @@ p.origin { line-height: 1.25; color: var(--soft); }
   .shared .modal-head { min-height: 56px; padding-top: 5px; padding-bottom: 5px; }
   .shared .modal-body { padding-top: 10px; }
   .shared .modal-foot { padding: 6px 12px; }
+  .pad { gap: 8px; } .pad + .note { margin: 6px 0 0; }
   .shared h3 { margin: 10px 0 6px; }
   .search { margin: 8px 0; }
   .hit { min-height: 100px; } .hit .art { width: 62px; height: 87px; }
 }
+@container seat (max-height: 400px) { .shared .modal-body:has(.pad) { padding-bottom: 8px; } .pad + .note { display: none; } }
 @container seat (max-height: 620px) {
   .strip .seg { display: none; }
   .strip .modal-body { display: flex; gap: 10px; overflow: auto hidden; padding: 8px 10px; }
