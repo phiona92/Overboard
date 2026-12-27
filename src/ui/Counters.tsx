@@ -3,6 +3,7 @@ import { COMMON_KEYWORDS } from '../domain/tokens.ts';
 import { MINUS, PLUS } from '../domain/types.ts';
 import { counterLabel, t } from '../i18n.ts';
 import { Stepper } from './controls.tsx';
+import { Field } from './field.tsx';
 
 const KINDS = [PLUS, MINUS, 'stun', 'shield', 'loyalty', 'oil', 'charge'];
 
@@ -14,9 +15,7 @@ export function KindPicker({ skip, onPick }: { skip: string[]; onPick: (k: strin
     <div className="wrap">
       {list.map((k) => <button key={k} className="pill" onClick={() => onPick(k)}>{counterLabel(k)}</button>)}
       {!more ? <button className="pill" onClick={() => setMore(true)}>{t('otherCounter')}</button> : (
-        <form onSubmit={(e) => { e.preventDefault(); if (own.trim()) { onPick(own.trim().toLowerCase()); setOwn(''); } }}>
-          <input className="text" value={own} onChange={(e) => setOwn(e.target.value)} placeholder={t('otherCounter')} aria-label={t('otherCounter')} />
-        </form>
+        <Field value={own} onChange={setOwn} onEnter={() => { if (own.trim()) { onPick(own.trim().toLowerCase()); setOwn(''); } }} placeholder={t('otherCounter')} label={t('otherCounter')} />
       )}
     </div>
   );

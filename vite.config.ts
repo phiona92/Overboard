@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icons/*', 'data/tokens.json'],
+      includeAssets: ['icons/*', 'data/*.json'],
       manifest: {
         name: 'Overboard',
         short_name: 'Overboard',

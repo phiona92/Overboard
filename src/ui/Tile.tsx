@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { TileView } from '../domain/share.ts';
 import { PLUS } from '../domain/types.ts';
 import { counterLabel, kwLabel, originLabel, t } from '../i18n.ts';
+import { cardName } from '../names.ts';
 import { CardArt } from './Card.tsx';
 
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
   /** Room under the card for the note; the same for all tiles, so rows stay aligned. */
   foot?: number;
   rail?: ReactNode;
+  /** Controls on an attacking stack for sending only a part of it. */
+  part?: ReactNode;
   selected?: boolean;
   /** Highlighted as a possible attacker. */
   ready?: boolean;
@@ -25,9 +28,10 @@ interface Props {
   onDoom?: () => void;
 }
 
-export function Tile({ v, height, foot = 0, rail, selected, ready, attack, losses, pinned, legend, leave, doom, onCard, onCount, onDoom }: Props) {
+export function Tile({ v, height, foot = 0, rail, part, selected, ready, attack, losses, pinned, legend, leave, doom, onCard, onCount, onDoom }: Props) {
   const cls = ['tile', v.tapped && 'is-tapped', v.phased && 'is-phased', selected && 'is-selected', ready && 'is-ready', attack != null && 'is-attacking', rail && 'has-rail'].filter(Boolean).join(' ');
-  const label = [v.name, v.origin && originLabel(v.origin.copy, v.origin.change, v.origin.base), `×${v.count}`, v.pt && `${v.pt[0]}/${v.pt[1]}`, v.tapped && t('tapped'), v.sick && t('sick'), v.phased && t('phasedOut')].filter(Boolean).join(', ');
+  const name = v.de ?? cardName(v.name);
+  const label = [name, v.origin && originLabel(v.origin.copy, v.origin.change, v.origin.base), `×${v.count}`, v.pt && `${v.pt[0]}/${v.pt[1]}`, v.tapped && t('tapped'), v.sick && t('sick'), v.phased && t('phasedOut')].filter(Boolean).join(', ');
   const origin = v.origin && originLabel(v.origin.copy, v.origin.change, v.origin.base);
   const Card = onCard ? 'button' : 'div';
   return (
@@ -35,7 +39,7 @@ export function Tile({ v, height, foot = 0, rail, selected, ready, attack, losse
       <div className="stand">
         <div className="cell">
           <Card className="pile" onClick={onCard} aria-label={onCard ? label : undefined} data-depth={Math.min(3, v.count)}>
-            <CardArt img={height > 420 ? v.img?.replace('/grid/', '/display/') ?? null : v.img} name={v.name} type={v.type} text={v.text} colors={v.colors} />
+            <CardArt img={height > 420 ? v.img?.replace('/grid/', '/display/') ?? null : v.img} name={name} type={v.type} text={v.text} colors={v.colors} />
           </Card>
           {onCount ? <button className="count" onClick={onCount} aria-label={`${t('setCount')}: ${v.count}`}>×{v.count}</button> : <span className="count">×{v.count}</span>}
           <div className="marks">
@@ -55,6 +59,7 @@ export function Tile({ v, height, foot = 0, rail, selected, ready, attack, losse
           {v.pt && <span className={v.old ? 'pt old' : 'pt'}><b data-mod={v.mod[0]}>{v.pt[0]}</b><i aria-hidden /><b data-mod={v.mod[1]}>{v.pt[1]}</b></span>}
           {attack != null && <span className="atk"><Swords />{attack}</span>}
           {!!losses && <span className="loss"><Skull />{losses}</span>}
+          {part}
           {doom && <button className="doom" onClick={onDoom}><Skull />{t('dies')}<small>{doom}</small></button>}
         </div>
         {foot > 0 && <p className="caption">{origin}</p>}

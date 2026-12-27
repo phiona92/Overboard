@@ -2,57 +2,92 @@ import { Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { t } from '../i18n.ts';
-import { close } from '../store.ts';
+import { Keyboard, useKeys } from './field.tsx';
+import { Hold } from './hold.tsx';
+import { useSeat, useSeatUi, useShared } from './seat.tsx';
 
-export function Modal({ title, children, footer, action, wide, fit, onClose = close }: { title: ReactNode; children: ReactNode; footer?: ReactNode; /** Main button, always in view next to the close button. */ action?: ReactNode; wide?: boolean; /** As wide as "wide", but only as tall as its content. */ fit?: boolean; onClose?: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
+/** Open dialogs, the newest last: Escape closes that one. */
+const stack: { close: () => void }[] = [];
+
+/** Stays inside the seat of its player: in the middle for a lone player, filling the seat when several share the screen. */
+export function Modal({ title, children, footer, action, wide, fit, strip, onClose }: { title: ReactNode; children: ReactNode; footer?: ReactNode; /** Main button, always in view next to the close button. */ action?: ReactNode; wide?: boolean; /** As wide as "wide", but only as tall as its content. */ fit?: boolean; /** While the seat's keyboard is open, results lie in one row that scrolls sideways. */ strip?: boolean; onClose?: () => void }) {
+  const seat = useSeat(), shared = useShared(), typing = !!useSeatUi().field;
+  const ref = useRef<HTMLElement>(null);
+  const close = onClose ?? seat.close;
+  const now = useRef(close);
+  now.current = close;
   useEffect(() => {
-    const d = ref.current!;
-    if (!d.open) d.showModal();
+    const me = { close: () => now.current() };
+    const before = document.activeElement as HTMLElement | null;
+    stack.push(me);
+    if (!ref.current!.contains(before)) ref.current!.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && stack.at(-1) === me) { e.preventDefault(); me.close(); } };
+    addEventListener('keydown', key);
+    return () => { stack.splice(stack.indexOf(me), 1); removeEventListener('keydown', key); if (before?.isConnected) before.focus({ preventScroll: true }); };
   }, []);
   return (
-    <dialog
-      ref={ref}
-      className={fit ? 'modal fit' : wide ? 'modal wide' : 'modal'}
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === ref.current) onClose(); }}
-    >
-      <div className="modal-in">
+    <div className={shared ? `veil full${typing && strip ? ' strip' : ''}` : 'veil'} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <section ref={ref} role="dialog" aria-modal="true" tabIndex={-1} className={fit ? 'modal fit' : wide ? 'modal wide' : 'modal'}>
         <header className="modal-head">
           <h2>{title}</h2>
           {action}
-          <button className="icon" onClick={onClose} aria-label={t('close')}><X /></button>
+          <button className="icon" onClick={close} aria-label={t('close')}><X /></button>
         </header>
         <div className="modal-body">{children}</div>
-        {footer && <footer className="modal-foot">{footer}</footer>}
-      </div>
-    </dialog>
+        {footer && !typing && <footer className="modal-foot">{footer}</footer>}
+        {shared && <Keyboard />}
+      </section>
+    </div>
   );
 }
 
-export function Stepper({ value, onChange, min = -999, max = 99999, label, signed }: { value: number; onChange: (n: number) => void; min?: number; max?: number; label: string; signed?: boolean }) {
-  const [draft, setDraft] = useState<string | null>(null);
+interface StepperProps { value: number; onChange: (n: number) => void; min?: number; max?: number; label: string; signed?: boolean }
+
+export function Stepper({ value, onChange, min = -999, max = 99999, label, signed }: StepperProps) {
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
   const shown = signed && value > 0 ? `+${value}` : `${value}`.replace('-', '−');
+  const Middle = useShared() ? SeatNumber : NativeNumber;
   return (
     <span className="stepper" role="group" aria-label={label}>
-      <button onClick={() => onChange(clamp(value - 1))} disabled={value <= min} aria-label={`${label} −1`}><Minus /></button>
-      <input
-        inputMode={min < 0 ? 'text' : 'numeric'}
-        aria-label={label}
-        value={draft ?? shown}
-        onFocus={(e) => { setDraft(`${value}`); const el = e.target; requestAnimationFrame(() => el.select()); }}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const n = parseInt(e.target.value.replace('−', '-'), 10);
-          if (!Number.isNaN(n)) onChange(clamp(n));
-        }}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-      />
-      <button onClick={() => onChange(clamp(value + 1))} disabled={value >= max} aria-label={`${label} +1`}><Plus /></button>
+      <Hold onStep={() => onChange(clamp(value - 1))} disabled={value <= min} aria-label={`${label} −1`}><Minus /></Hold>
+      <Middle value={value} shown={shown} label={label} negative={min < 0} onChange={(n) => onChange(clamp(n))} />
+      <Hold onStep={() => onChange(clamp(value + 1))} disabled={value >= max} aria-label={`${label} +1`}><Plus /></Hold>
     </span>
   );
+}
+
+interface NumberProps { value: number; shown: string; label: string; negative: boolean; onChange: (n: number) => void }
+
+function NativeNumber({ value, shown, label, negative, onChange }: NumberProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      inputMode={negative ? 'text' : 'numeric'}
+      aria-label={label}
+      value={draft ?? shown}
+      onFocus={(e) => { setDraft(`${value}`); const el = e.target; requestAnimationFrame(() => el.select()); }}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = parseInt(e.target.value.replace('−', '-'), 10);
+        if (!Number.isNaN(n)) onChange(n);
+      }}
+      onBlur={() => setDraft(null)}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+    />
+  );
+}
+
+/** The first digit replaces the number, as it would with everything selected. */
+function SeatNumber({ value, shown, label, onChange }: NumberProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const type = (s: string) => { setDraft(s); onChange(parseInt(s, 10) || 0); };
+  const { active, choose, el } = useKeys<HTMLButtonElement>({
+    mode: 'number',
+    key: (k) => { if (k === '−' || k === '-') { onChange(-value); setDraft(null); } else if (/\d/.test(k)) type((draft ?? '') + k); },
+    back: () => type((draft ?? `${value}`).slice(0, -1)),
+  });
+  useEffect(() => { if (!active) setDraft(null); }, [active]);
+  return <button ref={el} className="number" data-active={active || undefined} onClick={() => { setDraft(null); choose(); }} aria-label={`${label}: ${shown}`}>{shown}</button>;
 }
 
 export function Seg<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string }) {
@@ -108,7 +143,7 @@ export function useSize<E extends HTMLElement>() {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
-      const w = el.clientWidth, h = el.clientHeight;
+      const w = el.clientWidth - (parseFloat(getComputedStyle(el).paddingLeft) || 0), h = el.clientHeight;
       set((s) => (s.w === w && s.h === h ? s : { w, h }));
     };
     const o = new ResizeObserver(measure);

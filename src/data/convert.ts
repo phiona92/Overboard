@@ -13,6 +13,8 @@ export interface SfFace {
   oracle_id?: string;
   layout?: string;
   image_uris?: Record<string, string>;
+  printed_name?: string;
+  printed_type_line?: string;
 }
 export interface SfPart { id: string; component: string; name: string; type_line: string }
 export interface SfCard extends SfFace {
@@ -104,9 +106,10 @@ export function cardDef(c: SfCard): TokenDef {
   const cf = c.card_faces;
   const two = cf && cf.length > 1 && TWO_SIDED.has(c.layout);
   const front = cf?.[0];
+  const german = (f?: SfFace) => (c.lang === 'de' && f?.printed_name ? { de: f.printed_name } : {});
   const faces = two
-    ? cf.slice(0, 2).map((f) => toFace(f))
-    : [toFace({
+    ? cf.slice(0, 2).map((f) => ({ ...toFace(f), ...german(f) }))
+    : [{ ...toFace({
         name: front?.name ?? c.name,
         type_line: front?.type_line ?? c.type_line,
         oracle_text: front?.oracle_text ?? c.oracle_text,
@@ -114,7 +117,7 @@ export function cardDef(c: SfCard): TokenDef {
         toughness: front?.toughness ?? c.toughness,
         colors: c.colors ?? front?.colors ?? [],
         loyalty: front?.loyalty ?? c.loyalty,
-      })];
+      }), ...german(front ?? c) }];
   return { key: `card-${c.oracle_id ?? front?.oracle_id ?? c.id}`, kind: 'card', faces, prints: [toPrint(c)], oids: c.oracle_id ? [c.oracle_id] : [] };
 }
 

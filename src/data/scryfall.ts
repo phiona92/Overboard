@@ -1,5 +1,6 @@
 import type { Print, TokenDef } from '../domain/types.ts';
 import type { SfCard } from './convert.ts';
+import type { GermanCard } from './german.ts';
 import { IndexBuilder, cardDef, isTokenCard, tokenDefs } from './convert.ts';
 
 const API = 'https://api.scryfall.com';
@@ -114,4 +115,19 @@ export async function fetchTokens(b: IndexBuilder, progress: (done: number, tota
 /** English name for a card printed in any language, for decklists in German. */
 export async function englishName(name: string): Promise<string | null> {
   return (await search(`"${name.replace(/"/g, '')}"`, '&include_multilingual=true'))?.data[0]?.name ?? null;
+}
+
+/** German printings of all cards that make tokens, boost others or change counters, and of the cards named: about 40 calls. Outside a browser Scryfall asks for a User-Agent. */
+export async function* germanCards(headers: Record<string, string>, names: string[]): AsyncGenerator<GermanCard> {
+  const wanted = ['o:token or o:emblem or o:"counters" or o:/get \\+\\d/ or (o:"you control" o:have)', ...chunks(names, 15).map((part) => part.map((n) => `!"${n}"`).join(' or '))];
+  for (const q of wanted) {
+    let url: string | undefined = `${API}/cards/search?q=${encodeURIComponent(`lang:de (${q})`)}&unique=cards&order=name&include_multilingual=true`;
+    while (url) {
+      // The build must not hang on one slow answer.
+      const r: List | null = await call<List>(url, { headers, signal: AbortSignal.timeout(30_000) });
+      if (!r) break;
+      yield* r.data;
+      url = r.has_more ? r.next_page : undefined;
+    }
+  }
 }

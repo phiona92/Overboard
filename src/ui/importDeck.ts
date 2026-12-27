@@ -3,13 +3,14 @@ import type { TokenDef } from '../domain/types.ts';
 import { effectsOf, slim, sourceTokens } from '../data/library.ts';
 import { englishName, tokensOfCards } from '../data/scryfall.ts';
 import { t } from '../i18n.ts';
-import { act, usePrefs } from '../store.ts';
+import { setProfile, usePrefs } from '../store.ts';
+import type { Bound } from './seat.tsx';
 
 const BASICS = /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i;
 export interface Report { missing: string[]; fx: number; none: boolean }
 
 /** Finds tokens and effects of the cards and keeps them as a deck. With an id, a deck that came in before is replaced. */
-export async function importDeck(all: string[], title: string, progress: (text: string) => void, known?: string): Promise<Report> {
+export async function importDeck(seat: Bound, all: string[], title: string, progress: (text: string) => void, known?: string): Promise<Report> {
   const names = all.filter((n) => !BASICS.test(n));
   progress(t('deckReading', { n: names.length }));
   const by = new Map<string, { def: TokenDef; from: string[] }>();
@@ -36,14 +37,15 @@ export async function importDeck(all: string[], title: string, progress: (text: 
   } catch { missing = open.filter((n) => !cards.includes(n)); }
 
   const fx = cards.flatMap(effectsOf);
-  act(t('hFx'), (g) => {
+  if (fx.length) seat.act(t('hFx'), (g) => {
     const add = fx.filter((p) => !g.effects.some((e) => e.name === p.name && e.kind === p.kind));
     return add.length ? { ...g, effects: [...g.effects, ...add.map((p) => ({ ...p, id: B.uid(), on: false, copies: 1 }))] } : g;
   });
   const list = [...by.values()].sort((a, b) => b.from.length - a.from.length);
   if (list.length || fx.length) {
     const deck = { id: known ?? B.uid(), name: title.trim() || cards[0] || t('deckNew'), tokens: list, cards };
-    usePrefs.setState((s) => ({ decks: s.decks.some((d) => d.id === deck.id) ? s.decks.map((d) => (d.id === deck.id ? deck : d)) : [...s.decks, deck], activeDeck: deck.id }));
+    usePrefs.setState((s) => ({ decks: s.decks.some((d) => d.id === deck.id) ? s.decks.map((d) => (d.id === deck.id ? deck : d)) : [...s.decks, deck] }));
+    setProfile(seat.i, { deck: deck.id });
   }
   return { missing, fx: new Set(fx.map((p) => p.name)).size, none: !list.length };
 }

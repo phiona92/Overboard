@@ -1,28 +1,31 @@
 import qrcode from 'qrcode-generator';
-import { Copy, Download, RefreshCw, RotateCw, Upload } from 'lucide-react';
+import { Copy, Download, Redo2, RefreshCw, RotateCw, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as B from '../domain/board.ts';
 import { encodeBoard } from '../domain/share.ts';
 import { faceOf } from '../domain/tokens.ts';
 import { clearCacheAndReload, refreshLibrary, useLibrary } from '../data/library.ts';
 import { locale, t } from '../i18n.ts';
-import { act, close, exportAll, importAll, setScope, toast, undo, useGame, usePrefs } from '../store.ts';
+import { faceName } from '../names.ts';
+import { exportAll, importAll, usePrefs, useTable } from '../store.ts';
 import type { Lang, Theme } from '../store.ts';
 import { leave } from './actions.ts';
 import { Modal, NumberPad, Row, Seg, Toggle } from './controls.tsx';
+import { Field } from './field.tsx';
+import { useGame, useSeat, useShared } from './seat.tsx';
 
 const when = (d: number | string) => new Date(d).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 
 export function CountDialog({ id }: { id: string }) {
-  const g = useGame((s) => s.game);
+  const seat = useSeat(), g = useGame();
   const s = g.stacks.find((x) => x.id === id);
   if (!s) return null;
-  const name = faceOf(g, s).name;
-  const set = (n: number) => { act(t('hCount', { name, n }), (h) => B.mutate(h, id, 'all', () => ({ count: n })).game); close(); };
+  const name = faceName(faceOf(g, s));
+  const set = (n: number) => { seat.act(t('hCount', { name, n }), (h) => B.mutate(h, id, 'all', () => ({ count: n })).game); seat.close(); };
   return (
     <Modal title={`${name}: ${t('setCount')}`}>
       <NumberPad start={s.count}>{(n) => n < s.count
-        ? <><button className="danger" onClick={() => { leave(s, s.count - n, 'die'); close(); }}>{t('theyDied')}: {s.count - n}</button><button className="plain" onClick={() => { leave(s, s.count - n, 'gone'); close(); }}>{t('justRemove')}</button></>
+        ? <><button className="danger" onClick={() => { leave(seat, s, s.count - n, 'die'); seat.close(); }}>{t('theyDied')}: {s.count - n}</button><button className="plain" onClick={() => { leave(seat, s, s.count - n, 'gone'); seat.close(); }}>{t('justRemove')}</button></>
         : <button className="primary" disabled={n === s.count} onClick={() => set(n)}>{t('set')}</button>}
       </NumberPad>
       <p className="note">{t('setCountHint')}</p>
@@ -31,26 +34,26 @@ export function CountDialog({ id }: { id: string }) {
 }
 
 export function ScopeDialog({ id }: { id: string }) {
-  const s = useGame((x) => x.game.stacks.find((y) => y.id === id));
+  const seat = useSeat(), s = useGame().stacks.find((y) => y.id === id);
   if (!s) return null;
   return (
     <Modal title={t('scopeTitle')}>
       <NumberPad start={Math.min(2, s.count)} max={s.count}>{(n) => <>
-        <button className="primary" disabled={n < 1} onClick={() => { setScope(id, n); close(); }}>{t('of', { n, m: s.count })}</button>
-        <button className="plain" onClick={() => { setScope(id, 'all'); close(); }}>{t('all')}</button>
+        <button className="primary" disabled={n < 1} onClick={() => { seat.setScope(id, n); seat.close(); }}>{t('of', { n, m: s.count })}</button>
+        <button className="plain" onClick={() => { seat.setScope(id, 'all'); seat.close(); }}>{t('all')}</button>
       </>}</NumberPad>
     </Modal>
   );
 }
 
 export function HistoryDialog() {
-  const past = useGame((s) => s.past);
+  const seat = useSeat(), past = useTable((s) => s.past[seat.i]), next = useTable((s) => s.future[seat.i].length);
   return (
-    <Modal title={t('history')}>
+    <Modal title={t('history')} action={next > 0 && <button className="plain" onClick={() => seat.redo()}><Redo2 />{t('redo')}</button>}>
       <p className="note">{t(past.length ? 'historyHint' : 'historyEmpty')}</p>
       <ol className="log">
         {past.map((e, i) => ({ e, steps: past.length - i })).reverse().map(({ e, steps }) => (
-          <li key={`${e.at}-${steps}`}><button onClick={() => { undo(steps); close(); }}><span>{e.label}</span><time>{new Date(e.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time></button></li>
+          <li key={`${e.at}-${steps}`}><button onClick={() => { seat.undo(steps); seat.close(); }}><span>{e.label}</span><time>{new Date(e.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}</time></button></li>
         ))}
       </ol>
     </Modal>
@@ -58,7 +61,7 @@ export function HistoryDialog() {
 }
 
 export function ShareDialog() {
-  const g = useGame((s) => s.game);
+  const seat = useSeat(), g = useGame();
   const [url, setUrl] = useState('');
   useEffect(() => { void encodeBoard(g).then((c) => setUrl(`${location.href.split('#')[0]}#v=${c}`)); }, [g]);
   const svg = useMemo(() => {
@@ -70,7 +73,7 @@ export function ShareDialog() {
       return q.createSvgTag({ cellSize: 4, margin: 12, scalable: true });
     } catch { return ''; }
   }, [url]);
-  const copy = () => navigator.clipboard.writeText(url).then(() => toast(t('copied')), () => undefined);
+  const copy = () => navigator.clipboard.writeText(url).then(() => seat.toast(t('copied')), () => undefined);
   const local = /^(localhost|127\.|\[::1)/.test(location.hostname);
   return (
     <Modal title={t('share')}>
@@ -103,7 +106,7 @@ function Viewport() {
 }
 
 export function SettingsDialog() {
-  const p = usePrefs();
+  const seat = useSeat(), shared = useShared(), p = usePrefs();
   const lib = useLibrary();
   const file = useRef<HTMLInputElement>(null);
   const [clearing, setClearing] = useState(false);
@@ -111,8 +114,8 @@ export function SettingsDialog() {
     setClearing(true);
     if (await clearCacheAndReload()) return;
     setClearing(false);
-    toast(t('clearOffline'));
-    close();
+    seat.toast(t('clearOffline'));
+    seat.close();
   };
   const save = () => {
     const a = document.createElement('a');
@@ -126,10 +129,10 @@ export function SettingsDialog() {
       <Row label={t('theme')}><Seg<Theme> label={t('theme')} value={p.theme} options={[['system', t('system')], ['light', t('light')], ['dark', t('dark')], ['oled', t('oled')]]} onChange={(theme) => usePrefs.setState({ theme })} /></Row>
       <Row label={t('language')}><Seg<Lang> label={t('language')} value={p.lang} options={[['system', t('system')], ['de', 'Deutsch'], ['en', 'English']]} onChange={(lang) => usePrefs.setState({ lang })} /></Row>
       <Row label={t('awake')}><Toggle on={p.awake} onChange={(awake) => usePrefs.setState({ awake })}>{null}</Toggle></Row>
-      <Row label={t('opponents')}>
-        <div className="names">{[0, 1, 2].map((i) => <input key={i} className="text" value={p.opponents[i] ?? ''} placeholder={t('opponent', { n: i + 1 })} aria-label={t('opponent', { n: i + 1 })}
-          onChange={(e) => usePrefs.setState({ opponents: [0, 1, 2].map((j) => (j === i ? e.target.value : p.opponents[j] ?? '')) })} />)}</div>
-      </Row>
+      {!shared && <Row label={t('opponents')}>
+        <div className="names">{[0, 1, 2].map((i) => <Field key={i} value={p.opponents[i] ?? ''} placeholder={t('opponent', { n: i + 1 })} label={t('opponent', { n: i + 1 })}
+          onChange={(name) => usePrefs.setState({ opponents: [0, 1, 2].map((j) => (j === i ? name : p.opponents[j] ?? '')) })} />)}</div>
+      </Row>}
       <Row label={t('tokenData')} hint={lib.updated ? t('tokenCount', { n: lib.tokens.length, d: when(lib.updated) }) : t('builtIn', { n: lib.tokens.length })}>
         <button className="plain" disabled={!!lib.loading} onClick={() => void refreshLibrary()}><RefreshCw />{lib.loading ? t('refreshing', { n: lib.loading.done, m: lib.loading.total || '…' }) : t('refresh')}</button>
         {lib.failed && <small className="warn">{t('refreshFail')}</small>}
@@ -140,7 +143,7 @@ export function SettingsDialog() {
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          try { importAll(await f.text()); close(); } catch { toast(t('importBad')); }
+          try { importAll(await f.text()); seat.close(); } catch { seat.toast(t('importBad')); }
         }} />
       </Row>
       <Row label={t('app')} hint={<>{t('version', { d: when(__BUILT__) })}<br /><Viewport /></>}>
