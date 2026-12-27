@@ -4,6 +4,8 @@ import type { CopyChange, Game } from './types.ts';
 /** What a tile needs to draw itself, independent of the game it came from. */
 export interface TileView {
   name: string;
+  /** Name on the German printing, if this copies one. */
+  de?: string;
   type: string;
   colors: string[];
   text: string;
@@ -34,7 +36,7 @@ export function toView(g: Game, id: string): TileView {
   const own = parseKeywords(f.text);
   const { kind, change } = g.defs[s.def];
   return {
-    name: f.name, type: f.type, colors: f.colors, text: f.text, img: s.print ? imageUrl(s.print, s.face) : null, old: !!s.print?.old, count: s.count,
+    name: f.name, de: f.de, type: f.type, colors: f.colors, text: f.text, img: s.print ? imageUrl(s.print, s.face) : null, old: !!s.print?.old, count: s.count,
     pt: showPt ? [x.p, x.t] : null, mod: [Math.sign(x.p - x.baseP), Math.sign(x.t - x.baseT)],
     origin: kind === 'card' || s.base ? { copy: kind === 'card', change, base: s.base && [s.base.p, s.base.t] } : null,
     tapped: s.tapped, sick: x.creature && s.sick && !x.kw.includes('haste'), phased: s.phased,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { imageUrl } from '../domain/tokens.ts';
 import type { CopyChange, Face, Print } from '../domain/types.ts';
 import { originLabel } from '../i18n.ts';
+import { faceName, typeLine } from '../names.ts';
 
 /** A little landscape in the card's colour, different for every name but always the same for one. */
 function Scene({ name }: { name: string }) {
@@ -42,14 +43,14 @@ export function CardArt({ img, name, type, text, colors, lazy }: { img: string |
     <span className="art drawn" data-tone={tone} role="img" aria-label={name}>
       <b>{name}</b>
       <span className="drawn-art" aria-hidden><Scene name={name} /></span>
-      <em>{type}</em>
+      <em>{typeLine(type)}</em>
       <span className="drawn-text">{text}</span>
     </span>
   );
 }
 
 export const FaceArt = ({ face, print, index = 0, size = 'grid', lazy }: { face: Face; print?: Print | null; index?: number; size?: 'thumb' | 'grid' | 'display'; lazy?: boolean }) => (
-  <CardArt img={print ? imageUrl(print, index, size) : null} name={face.name} type={face.type} text={face.text} colors={face.colors} lazy={lazy} />
+  <CardArt img={print ? imageUrl(print, index, size) : null} name={faceName(face)} type={face.type} text={face.text} colors={face.colors} lazy={lazy} />
 );
 
 export const Pips = ({ colors }: { colors: string[] }) => (
@@ -61,5 +62,5 @@ export const Pips = ({ colors }: { colors: string[] }) => (
 /** The type line as it applies now, with what sets this object apart from the printed card. */
 export function Origin({ type, copy, change, base }: { type: string; copy: boolean; change?: CopyChange; base: { p: number; t: number } | null }) {
   const label = originLabel(copy, change, base && [base.p, base.t]);
-  return <p className="origin">{label && <strong>{label}</strong>}{type}</p>;
+  return <p className="origin">{label && <strong>{label}</strong>}{typeLine(type)}</p>;
 }

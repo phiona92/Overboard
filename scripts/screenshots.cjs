@@ -38,9 +38,22 @@ const table = () => [
   stack('fox', 5), stack('fox', 3, { tapped: true }), stack('crane', 4, { counters: { '+1/+1': 2 } }),
   stack('beetle', 1, { counters: { '+1/+1': 1, shield: 1 } }), stack('ember', 6, { sick: true }), stack('lamb', 2, { tkw: ['lifelink'] }), ...chips(),
 ];
+const seat = (name, color, life, stacks, extra = {}) => ({ name, color, deck: null, recent: [], game: game(stacks, { effects: [] }).game, life, counters: {}, cmd: {}, hits: [], out: false, stays: false, ...extra });
+const four = () => {
+  const attack = { id: 'c1', phase: 'fight', target: 1, losses: {} };
+  const seats = [
+    seat('Robin', 0, 31, [stack('fox', 5, { atk: 1, tapped: true }), stack('fox', 3), stack('beetle', 2, { counters: { '+1/+1': 1 } }), ...chips()], { cmd: { 1: 7 } }),
+    seat('Kim', 2, 36, [stack('crane', 4, { counters: { '+1/+1': 2 } }), stack('lamb', 6), stack('acorn', 4)], { hits: [{ id: 'c1', by: 0, damage: 5, infect: 0, bodies: 5, flying: 0, trample: 0, adj: 0 }] }),
+    seat('Sam', 5, 18, [stack('ember', 9), stack('beetle', 3), stack('crane', 2, { tapped: true }), stack('ticket', 7)], { counters: { poison: 4 }, cmd: { 0: 12 } }),
+    seat('Alex', 1, 27, [stack('lamb', 8), stack('fox', 2), stack('acorn', 2)]),
+  ];
+  seats[0].game.combat = attack;
+  return { table: { shape: 'pair', seats, turn: 5, active: 0, first: 0, start: 40, on: { life: true, cmd: true, poison: true }, monarch: null, initiative: null, day: null, done: [] }, past: [[], [], [], []] };
+};
 const prefs = (theme) => ({ theme, lang: 'en', awake: false, opponents: ['Robin', 'Kim', 'Sam'], favourites: [], recent: defs.slice(0, 5), decks: [], activeDeck: null });
 
 const shots = [
+  { name: 'four-players', theme: 'light', size: [1366, 1000], table: four() },
   { name: 'board-light', theme: 'light', size: [1180, 800], state: game(table()) },
   { name: 'board-oled', theme: 'oled', size: [1180, 800], state: game(table()) },
   {
@@ -53,11 +66,11 @@ const shots = [
 
 (async () => {
   const browser = await chromium.launch();
-  for (const { name, theme, size: [width, height], state, then } of shots) {
+  for (const { name, theme, size: [width, height], state, table: seats, then } of shots) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, locale: 'en-GB', serviceWorkers: 'block' });
     await context.route(/scryfall/, (r) => r.abort());
     const page = await context.newPage();
-    await page.addInitScript(([g, p]) => { localStorage['tb.game'] = g; localStorage['tb.prefs'] = p; }, [JSON.stringify(state), JSON.stringify(prefs(theme))]);
+    await page.addInitScript(([key, g, p]) => { localStorage[key] = g; localStorage['tb.prefs'] = p; }, [seats ? 'tb.table' : 'tb.game', JSON.stringify(seats ?? state), JSON.stringify(prefs(theme))]);
     await page.goto(url);
     await page.locator('.tile').first().waitFor();
     if (then) await then(page);

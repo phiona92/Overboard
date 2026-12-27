@@ -1,4 +1,4 @@
-import { ArrowLeft, ClipboardPaste, Search, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, ClipboardPaste, Search, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as B from '../domain/board.ts';
@@ -6,39 +6,47 @@ import type { CreateRequest } from '../domain/board.ts';
 import { parseDeck } from '../domain/deck.ts';
 import { deckCodeIn, decodeDeck } from '../domain/handoff.ts';
 import type { Handoff } from '../domain/handoff.ts';
-import { faceKey, selfScaling } from '../domain/tokens.ts';
+import { COMMON_KEYWORDS, faceKey, selfScaling } from '../domain/tokens.ts';
 import type { CopyChange, Leave, Print, TokenDef } from '../domain/types.ts';
 import { PLUS } from '../domain/types.ts';
 import { copyVariant } from '../data/convert.ts';
-import { findToken, full, searchSources, searchTokens, slim, useLibrary } from '../data/library.ts';
+import { findToken, full, slim, useLibrary } from '../data/library.ts';
+import { searchNames, searchTokens } from '../data/search.ts';
 import { allPrints, searchCards, tokensOfCard } from '../data/scryfall.ts';
-import { t } from '../i18n.ts';
-import { act, close, remember, toast, toggleFavourite, useGame, usePrefs } from '../store.ts';
+import { colorName, kwLabel, t } from '../i18n.ts';
+import { cardName, faceName, toEnglishTypes, typeLine } from '../names.ts';
+import { deleteDeck, remember, setProfile, toggleFavourite, usePrefs } from '../store.ts';
 import type { Dialog } from '../store.ts';
 import { FaceArt, Origin, Pips } from './Card.tsx';
 import { Modal, Row, Seg, Stepper, Toggle, useDebounced } from './controls.tsx';
 import { CounterEditor } from './Counters.tsx';
+import { Field } from './field.tsx';
 import { importDeck } from './importDeck.ts';
+import { useGame, useRivals, useSeat, useSeatData, useShared } from './seat.tsx';
 
 type Tab = NonNullable<Extract<Dialog, { type: 'add' }>['tab']>;
 
 export function AddDialog({ tab: first = 'token', handoff }: { tab?: Tab; /** A deck that came in through a link. */ handoff?: Handoff }) {
+  const shared = useShared();
   const [tab, setTab] = useState<Tab>(first);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<TokenDef | null>(null);
   const choose = (d: TokenDef) => setPick(d.kind === 'card' || d.kind === 'custom' ? d : full(d));
   const tabs: [Tab, string][] = [['token', t('tabToken')], ['source', t('tabSource')], ['card', t('tabCard')], ['deck', t('tabDeck')], ['custom', t('tabCustom')]];
+  const hint = t(tab === 'token' ? 'searchToken' : tab === 'source' ? 'searchSource' : 'searchCard');
+  // With several players room is scarce, so the search takes the place of the title.
+  const search = tab !== 'deck' && tab !== 'custom' && (
+    <div className="search">
+      <Search aria-hidden />
+      <Field search autoFocus className="" value={q} onChange={setQ} placeholder={hint} label={hint} />
+      {q && <button className="icon slim" onClick={() => setQ('')} aria-label={t('clear')}><X /></button>}
+    </div>
+  );
   if (pick) return <Setup key={pick.key} base={pick} back={() => setPick(null)} />;
   return (
-    <Modal wide title={t('addToken')}>
+    <Modal wide title={shared && search ? search : t('addToken')} strip={!!search}>
       <Seg label={t('addToken')} value={tab} options={tabs} onChange={setTab} />
-      {tab !== 'deck' && tab !== 'custom' && (
-        <label className="search">
-          <Search aria-hidden />
-          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} autoCorrect="off" spellCheck={false}
-            placeholder={t(tab === 'token' ? 'searchToken' : tab === 'source' ? 'searchSource' : 'searchCard')} aria-label={t(tab === 'token' ? 'searchToken' : tab === 'source' ? 'searchSource' : 'searchCard')} />
-        </label>
-      )}
+      {!shared && search}
       {tab === 'token' && <TokenTab q={q} choose={choose} />}
       {tab === 'source' && <SourceTab q={q} choose={choose} />}
       {tab === 'card' && <CardTab q={q} choose={choose} />}
@@ -63,12 +71,12 @@ export function Hits({ list, choose, title, from }: { list: TokenDef[]; choose: 
               <button className="hit" onClick={() => choose(d)}>
                 <FaceArt face={f} print={d.prints[0]} size="grid" lazy />
                 <span className="hit-text">
-                  <strong>{d.faces.map((x) => x.name).join(' // ')}</strong>
-                  <span className="hit-meta">{f.p !== null && <b>{f.p}/{f.t}</b>}<Pips colors={f.colors} />{f.type}</span>
+                  <strong>{d.faces.map(faceName).join(' // ')}</strong>
+                  <span className="hit-meta">{f.p !== null && <b>{f.p}/{f.t}</b>}<Pips colors={f.colors} />{typeLine(f.type)}</span>
                   <small>{from ? from(d) : f.text.replace(/\([^)]*\)/g, '').trim()}</small>
                 </span>
               </button>
-              <button className="star" aria-pressed={on} aria-label={`${t('favourites')}: ${f.name}`} onClick={() => toggleFavourite(slim(d))}><Star /></button>
+              <button className="star" aria-pressed={on} aria-label={`${t('favourites')}: ${faceName(f)}`} onClick={() => toggleFavourite(slim(d))}><Star /></button>
             </li>
           );
         })}
@@ -78,23 +86,30 @@ export function Hits({ list, choose, title, from }: { list: TokenDef[]; choose: 
 }
 
 function TokenTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) {
-  const tokens = useLibrary((s) => s.tokens);
-  const { favourites, recent, decks, activeDeck } = usePrefs();
-  const deck = decks.find((d) => d.id === activeDeck);
-  const hits = useMemo(() => searchTokens(tokens, q), [tokens, q]);
+  const { tokens, sources, german } = useLibrary();
+  const names = useMemo(() => Object.keys(sources), [sources]);
+  const { favourites, decks } = usePrefs(), { recent, deck: mine } = useSeatData();
+  const deck = decks.find((d) => d.id === mine);
+  const hits = useMemo(() => searchTokens(tokens, q, german), [tokens, q, german]);
+  // A card that makes tokens is often what comes to mind first, so its tokens show up here as well.
+  const cards = useMemo(() => (q.trim().length > 2 ? searchNames(names, q, german, 5) : []), [names, q, german]);
   const common = useMemo(() => [...tokens].filter((d) => d.kind === 'token').sort((a, b) => b.prints.length - a.prints.length).slice(0, 18), [tokens]);
-  if (q.trim()) return hits.length ? <Hits list={hits} choose={choose} /> : <p className="note">{t('noHits', { q })}</p>;
+  if (q.trim()) return hits.length || cards.length ? <>
+    <Hits list={hits} choose={choose} />
+    {cards.map((n) => <Hits key={n} title={t('madeBy', { name: cardName(n) })} list={sources[n].map((i) => tokens[i])} choose={choose} />)}
+  </> : <p className="note">{t('noHits', { q })}</p>;
   return <>
-    <Hits title={t('favourites')} list={favourites} choose={choose} />
     {deck && <Hits title={deck.name} list={deck.tokens.map((x) => x.def)} choose={choose} />}
+    <Hits title={t('favourites')} list={favourites} choose={choose} />
     <Hits title={t('recent')} list={recent.slice(0, 9)} choose={choose} />
     <Hits title={t('common')} list={common} choose={choose} />
   </>;
 }
 
 function SourceTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) {
-  const { sources, tokens } = useLibrary();
-  const names = useMemo(() => searchSources(sources, q), [sources, q]);
+  const { sources, tokens, german } = useLibrary();
+  const all = useMemo(() => Object.keys(sources), [sources]);
+  const names = useMemo(() => searchNames(all, q, german), [all, q, german]);
   const [live, setLive] = useState<{ q: string; state: 'busy' | 'offline' | { name: string; tokens: TokenDef[] } | null } | null>(null);
   const ask = async () => {
     setLive({ q, state: 'busy' });
@@ -103,7 +118,7 @@ function SourceTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) 
   };
   const mine = live?.q === q ? live.state : undefined;
   return <>
-    {names.map((n) => <Hits key={n} title={n} list={sources[n].map((i) => tokens[i])} choose={choose} />)}
+    {names.map((n) => <Hits key={n} title={cardName(n)} list={sources[n].map((i) => tokens[i])} choose={choose} />)}
     {q.trim().length > 1 && <div className="note">
       {!names.length && mine === undefined && <p>{t('noSource', { q })}</p>}
       {mine === 'busy' ? <p>{t('searching')}</p> : mine === 'offline' ? <p>{t('offline')}</p>
@@ -116,7 +131,7 @@ function SourceTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) 
 
 function CardTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) {
   const slow = useDebounced(q.trim(), 450);
-  const recent = usePrefs((s) => s.recent).filter((d) => d.kind === 'card');
+  const recent = useSeatData().recent.filter((d) => d.kind === 'card');
   const [r, setR] = useState<{ list: TokenDef[]; state: 'idle' | 'busy' | 'offline' | 'done' }>({ list: [], state: 'idle' });
   useEffect(() => {
     if (slow.length < 2) { setR({ list: [], state: 'idle' }); return; }
@@ -140,7 +155,8 @@ function CardTab({ q, choose }: { q: string; choose: (d: TokenDef) => void }) {
 }
 
 function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?: Handoff }) {
-  const { decks, activeDeck } = usePrefs();
+  const seat = useSeat(), activeDeck = useSeatData().deck;
+  const decks = usePrefs((s) => s.decks);
   const deck = decks.find((d) => d.id === activeDeck);
   const [adding, setAdding] = useState(!decks.length);
   const [text, setText] = useState('');
@@ -152,7 +168,7 @@ function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?:
     setAdding(true);
     setReport(null);
     const before = usePrefs.getState().decks;
-    const r = await importDeck(names, title, setBusy, id);
+    const r = await importDeck(seat, names, title, setBusy, id);
     if (usePrefs.getState().decks !== before) { setAdding(false); setText(''); setName(''); }
     setReport(r);
     setBusy(null);
@@ -160,22 +176,22 @@ function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?:
   const run = async (from = text) => {
     const code = deckCodeIn(from);
     if (!code) return take(parseDeck(from), name);
-    try { const d = await decodeDeck(code); await take(d.cards, name.trim() || d.name, d.id); } catch { toast(t('deckLinkBad')); }
+    try { const d = await decodeDeck(code); await take(d.cards, name.trim() || d.name, d.id); } catch { seat.toast(t('deckLinkBad')); }
   };
   /** One tap for a deck copied in Manahoard. Installed on an iPhone, the clipboard is all the two apps share. */
   const paste = async () => {
     try {
       const s = await navigator.clipboard.readText();
-      if (!s.trim()) return toast(t('pasteEmpty'));
+      if (!s.trim()) return seat.toast(t('pasteEmpty'));
       setText(s);
       if (deckCodeIn(s)) await run(s);
-    } catch { toast(t('pasteDenied')); }
+    } catch { seat.toast(t('pasteDenied')); }
   };
   useEffect(() => { if (handoff) void take(handoff.cards, handoff.name, handoff.id); }, [handoff]);
 
   return <>
     {decks.length > 0 && <div className="wrap">
-      {decks.map((d) => <button key={d.id} className="pill" aria-pressed={!adding && d.id === activeDeck} onClick={() => { usePrefs.setState({ activeDeck: d.id }); setAdding(false); setReport(null); }}>{d.name}</button>)}
+      {decks.map((d) => <button key={d.id} className="pill" aria-pressed={!adding && d.id === activeDeck} onClick={() => { setProfile(seat.i, { deck: d.id }); setAdding(false); setReport(null); }}>{d.name}</button>)}
       <button className="pill" aria-pressed={adding} onClick={() => { setAdding(true); setReport(null); }}>{t('deckNew')}</button>
     </div>}
     {report && <div className="note">
@@ -186,49 +202,61 @@ function DeckTab({ choose, handoff }: { choose: (d: TokenDef) => void; handoff?:
     {adding ? <div className="form">
       {!decks.length && <p className="note">{t('deckEmpty')}</p>}
       <button className="plain" disabled={!!busy} onClick={() => void paste()}><ClipboardPaste />{busy ?? t('pasteDeck')}</button>
-      <label>{t('deckName')}<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="labelled"><span>{t('deckName')}</span><Field value={name} onChange={setName} label={t('deckName')} /></div>
       <label>{t('deckPaste')}<textarea rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={'1 Krenko, Mob Boss\n1 Doubling Season\n1 Pest Summoning'} spellCheck={false} /></label>
       <button className="primary" disabled={!text.trim() || !!busy} onClick={() => void run()}>{busy ?? t('deckRead')}</button>
     </div> : deck && <>
-      <Hits list={deck.tokens.map((x) => x.def)} choose={choose} from={(d) => deck.tokens.find((x) => x.def.key === d.key)!.from.join(', ')} />
-      <button className="plain quiet" onClick={() => { usePrefs.setState({ decks: decks.filter((d) => d.id !== deck.id), activeDeck: null }); setAdding(decks.length === 1); }}><Trash2 />{t('deckDelete')}</button>
+      <Hits list={deck.tokens.map((x) => x.def)} choose={choose} from={(d) => deck.tokens.find((x) => x.def.key === d.key)!.from.map(cardName).join(', ')} />
+      <button className="plain quiet" onClick={() => { deleteDeck(deck.id); setAdding(decks.length === 1); }}><Trash2 />{t('deckDelete')}</button>
     </>}
   </>;
 }
 
 const COLOR_KEYS = ['W', 'U', 'B', 'R', 'G'];
 
+const KINDS = ['Legendary', 'Enchantment', 'Artifact', 'Land', 'Planeswalker', 'Creature'];
+
 function CustomTab({ choose }: { choose: (d: TokenDef) => void }) {
-  const [f, set] = useState({ name: '', type: 'Creature — ', p: '1', t: '1', text: '', colors: [] as string[] });
-  const creature = /creature|vehicle/i.test(f.type);
+  const [f, set] = useState({ name: '', kinds: ['Creature'], sub: '', p: '1', t: '1', text: '', kw: [] as string[], colors: [] as string[] });
+  const sub = toEnglishTypes(f.sub), creature = f.kinds.includes('Creature') || /\bVehicle\b/.test(sub);
+  const flip = (l: string[], x: string) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   const go = () => {
-    const faces = [{ ...f, name: f.name.trim(), type: f.type.replace(/[\s—-]+$/, ''), p: creature ? f.p || '0' : null, t: creature ? f.t || '0' : null }];
+    const type = KINDS.filter((k) => f.kinds.includes(k)).join(' ') + (sub ? ` — ${sub}` : '');
+    const text = [f.kw.map((k, i) => (i ? k : k[0].toUpperCase() + k.slice(1))).join(', '), f.text.trim()].filter(Boolean).join('\n');
+    const faces = [{ name: f.name.trim() || sub, type, text, colors: f.colors, p: creature ? f.p || '0' : null, t: creature ? f.t || '0' : null }];
     choose({ key: `custom-${faceKey(faces)}`, kind: 'custom', faces, prints: [], oids: [] });
   };
   return (
     <div className="form">
-      <label>{t('customName')}<input value={f.name} onChange={(e) => set({ ...f, name: e.target.value })} /></label>
-      <label>{t('customType')}<input value={f.type} onChange={(e) => set({ ...f, type: e.target.value })} /></label>
+      <div className="labelled"><span>{t('customName')}</span><Field value={f.name} onChange={(name) => set({ ...f, name })} label={t('customName')} placeholder={f.sub} /></div>
+      <div className="labelled"><span>{t('customType')}</span>
+        <div className="wrap" role="group" aria-label={t('customType')}>{KINDS.map((k) => <button key={k} className="pill" aria-pressed={f.kinds.includes(k)} onClick={() => set({ ...f, kinds: flip(f.kinds, k) })}>{typeLine(k)}</button>)}</div>
+        <Field value={f.sub} onChange={(v) => set({ ...f, sub: v })} label={t('customSub')} placeholder={t('customSub')} />
+      </div>
       {creature && <div className="pair">
-        <label>{t('power')}<input inputMode="numeric" value={f.p} onChange={(e) => set({ ...f, p: e.target.value })} /></label>
-        <label>{t('toughness')}<input inputMode="numeric" value={f.t} onChange={(e) => set({ ...f, t: e.target.value })} /></label>
+        <div className="labelled"><span>{t('power')}</span><Field mode="number" value={f.p} onChange={(p) => set({ ...f, p })} label={t('power')} /></div>
+        <div className="labelled"><span>{t('toughness')}</span><Field mode="number" value={f.t} onChange={(v) => set({ ...f, t: v })} label={t('toughness')} /></div>
       </div>}
       <div className="wrap" role="group" aria-label={t('colours')}>
-        {COLOR_KEYS.map((c) => <button key={c} className="pill" aria-pressed={f.colors.includes(c)} onClick={() => set({ ...f, colors: f.colors.includes(c) ? f.colors.filter((x) => x !== c) : [...f.colors, c] })}><Pips colors={[c]} />{c}</button>)}
+        {COLOR_KEYS.map((c) => <button key={c} className="pill" aria-pressed={f.colors.includes(c)} onClick={() => set({ ...f, colors: flip(f.colors, c) })}><Pips colors={[c]} />{colorName(c)}</button>)}
       </div>
-      <label>{t('customText')}<textarea rows={3} value={f.text} onChange={(e) => set({ ...f, text: e.target.value })} placeholder="Flying, haste" /></label>
-      <button className="primary" disabled={!f.name.trim()} onClick={go}>{t('useCustom')}</button>
+      <div className="labelled"><span>{t('keywords')}</span>
+        <div className="wrap">{COMMON_KEYWORDS.map((k) => <button key={k} className="pill" aria-pressed={f.kw.includes(k)} onClick={() => set({ ...f, kw: flip(f.kw, k) })}>{kwLabel(k)}</button>)}</div>
+      </div>
+      <div className="labelled"><span>{t('customText')}</span><Field lines={3} value={f.text} onChange={(text) => set({ ...f, text })} label={t('customText')} /></div>
+      <button className="primary" disabled={(!f.name.trim() && !sub) || !f.kinds.length} onClick={go}>{t('useCustom')}</button>
     </div>
   );
 }
 
 export function PrintPicker({ def, face, value, onChange }: { def: TokenDef; face: number; value: Print | null; onChange: (p: Print) => void }) {
+  const seat = useSeat();
   const [prints, setPrints] = useState(def.prints);
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
   if (!prints.length) return null;
   const load = async () => {
     setState('busy');
-    try { setPrints(await allPrints({ ...def, prints })); } catch { toast(t('offline')); }
+    try { setPrints(await allPrints({ ...def, prints })); } catch { seat.toast(t('offline')); }
     setState('done');
   };
   return (
@@ -245,9 +273,11 @@ export function PrintPicker({ def, face, value, onChange }: { def: TokenDef; fac
 }
 
 function Setup({ base, back }: { base: TokenDef; back: () => void }) {
-  const g = useGame((s) => s.game);
+  const seat = useSeat(), g = useGame(), rivals = useRivals();
   const [face, setFace] = useState(0);
   const [change, setChange] = useState<CopyChange>({});
+  /** The added types as typed, which may be German; pressing Embalm and the like starts them afresh. */
+  const [types, setTypes] = useState<string | null>(null);
   const def = useMemo(() => copyVariant(base, change), [base, change]);
   const f = def.faces[face] ?? def.faces[0];
   const start = (x: typeof f): Record<string, number> => {
@@ -269,19 +299,19 @@ function Setup({ base, back }: { base: TokenDef; back: () => void }) {
   const go = () => {
     const ready = { ...req, def: slim(def, r.print) };
     // Planned again on the slim definition, so the board only stores what it needs.
-    const p = B.planCreate(useGame.getState().game, ready, (n) => { const d = findToken(n); return d && slim(d); });
-    act(t('hCreate', { n: p.total, name: f.name }), (x) => B.create(x, ready, p));
-    remember(slim(base, r.print));
-    toast(t('entersToast', { n: p.lines.map((l) => `${l.count} ${l.def.faces[l.main && l.def.key === def.key ? face : 0].name}`).join(', ') }));
-    close();
+    const p = B.planCreate(seat.game(), ready, (n) => { const d = findToken(n); return d && slim(d); });
+    seat.act(t('hCreate', { n: p.total, name: faceName(f) }), (x) => B.create(x, ready, p));
+    remember(seat.i, slim(base, r.print));
+    seat.toast(t('entersToast', { n: p.lines.map((l) => `${l.count} ${faceName(l.def.faces[l.main && l.def.key === def.key ? face : 0])}`).join(', ') }), true);
+    seat.close();
   };
 
   return (
-    <Modal wide title={<><button className="icon" onClick={back} aria-label={t('back')}><ArrowLeft /></button>{f.name}</>}
+    <Modal wide title={<><button className="icon" onClick={back} aria-label={t('back')}><ArrowLeft /></button>{faceName(f)}</>}
       footer={<>
         <div className="math">
           {plan.math && <span>{plan.math}</span>}
-          {plan.lines.filter((l) => !l.main).map((l) => <span key={l.def.key}>{t('plus', { n: l.count, name: l.def.faces[0].name })}</span>)}
+          {plan.lines.filter((l) => !l.main).map((l) => <span key={l.def.key}>{t('plus', { n: l.count, name: faceName(l.def.faces[0]) })}</span>)}
         </div>
         <button className="primary big" disabled={plan.total < 1} onClick={go}>{plan.total === 1 ? t('create1') : t('createN', { n: plan.total })}</button>
       </>}>
@@ -293,7 +323,7 @@ function Setup({ base, back }: { base: TokenDef; back: () => void }) {
             <Stepper label={t('finalNumber')} min={0} value={r.override ?? main?.count ?? 0} onChange={(override) => patch({ override })} />
           </Row>}
           {base.faces.length > 1 && <Row label={t('startFace')}>
-            <Seg label={t('startFace')} value={face} options={base.faces.map((x, i) => [i, x.name])} onChange={(i) => { setFace(i); patch({ counters: start(base.faces[i]) }); }} />
+            <Seg label={t('startFace')} value={face} options={base.faces.map((x, i) => [i, faceName(x)])} onChange={(i) => { setFace(i); patch({ counters: start(base.faces[i]) }); }} />
           </Row>}
           <Row label={t('entersWith')}><CounterEditor value={r.counters} onChange={(counters) => patch({ counters })} /></Row>
           {(creature || f.p !== null) && <Row label={t('baseSize')} hint={`${t('printed')}: ${f.p ?? '–'}/${f.t ?? '–'}`}>
@@ -303,17 +333,20 @@ function Setup({ base, back }: { base: TokenDef; back: () => void }) {
           {base.kind === 'card' && <Row label={t('copyAs')}>
             <div className="wrap">
               {legendary && <button className="pill" aria-pressed={!!change.nonlegendary} onClick={() => setChange({ ...change, nonlegendary: !change.nonlegendary })}>{t('notLegendary')}</button>}
-              <button className="pill" aria-pressed={change.color === 'W' && change.addTypes === 'Zombie'} onClick={() => { setChange({ ...change, color: 'W', addTypes: 'Zombie' }); patch({ base: null }); }}>{t('embalm')}</button>
-              <button className="pill" aria-pressed={change.color === 'B' && change.addTypes === 'Zombie'} onClick={() => { setChange({ ...change, color: 'B', addTypes: 'Zombie' }); patch({ base: { p: 4, t: 4 } }); }}>{t('eternalize')}</button>
-              <button className="pill" aria-pressed={r.base?.p === 1 && r.base.t === 1 && !change.color} onClick={() => { setChange({ nonlegendary: change.nonlegendary }); patch({ base: { p: 1, t: 1 } }); }}>{t('offspring')}</button>
-              {(change.color || r.base) && <button className="pill" onClick={() => { setChange({ nonlegendary: change.nonlegendary }); patch({ base: null }); }}>{t('asOriginal')}</button>}
+              <button className="pill" aria-pressed={change.color === 'W' && change.addTypes === 'Zombie'} onClick={() => { setTypes(null); setChange({ ...change, color: 'W', addTypes: 'Zombie' }); patch({ base: null }); }}>{t('embalm')}</button>
+              <button className="pill" aria-pressed={change.color === 'B' && change.addTypes === 'Zombie'} onClick={() => { setTypes(null); setChange({ ...change, color: 'B', addTypes: 'Zombie' }); patch({ base: { p: 4, t: 4 } }); }}>{t('eternalize')}</button>
+              <button className="pill" aria-pressed={r.base?.p === 1 && r.base.t === 1 && !change.color} onClick={() => { setTypes(null); setChange({ nonlegendary: change.nonlegendary }); patch({ base: { p: 1, t: 1 } }); }}>{t('offspring')}</button>
+              {(change.color || r.base) && <button className="pill" onClick={() => { setTypes(null); setChange({ nonlegendary: change.nonlegendary }); patch({ base: null }); }}>{t('asOriginal')}</button>}
             </div>
-            <input className="text" value={change.addTypes ?? ''} placeholder={t('addTypes')} aria-label={t('addTypes')} onChange={(e) => setChange({ ...change, addTypes: e.target.value })} />
+            <Field value={types ?? (change.addTypes ? change.addTypes.split(' ').map(cardName).join(' ') : '')} placeholder={t('addTypes')} label={t('addTypes')} onChange={(v) => { setTypes(v); setChange({ ...change, addTypes: toEnglishTypes(v) }); }} />
           </Row>}
           <Row label={t('state')}>
             <div className="wrap">
               <button className="pill" aria-pressed={r.tapped} onClick={() => patch({ tapped: !r.tapped })}>{t('tapped')}</button>
-              {creature && <button className="pill" aria-pressed={r.attacking} onClick={() => patch({ attacking: !r.attacking })}>{t('attacking')}</button>}
+              {creature && <button className="pill" aria-pressed={r.attacking} onClick={() => patch({ attacking: !r.attacking, target: g.combat?.target ?? rivals[0]?.id })}>{t('attacking')}</button>}
+              {creature && r.attacking && <div className="wrap" role="radiogroup" aria-label={t('attackWhom')}>
+                {rivals.map((x) => <button key={x.id} role="radio" className="pill" aria-checked={(r.target ?? g.combat?.target ?? rivals[0].id) === x.id} onClick={() => patch({ target: x.id })}><i className="dot" style={{ background: x.color }} />{x.name}</button>)}
+              </div>}
               {creature && <button className="pill" aria-pressed={r.haste} onClick={() => patch({ haste: !r.haste })}>{t('haste')}</button>}
             </div>
           </Row>

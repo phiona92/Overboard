@@ -3,19 +3,17 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { fitGrid } from '../domain/layout.ts';
 import type { TileView } from '../domain/share.ts';
 import { decodeBoard } from '../domain/share.ts';
-import { loadLibrary, useLibrary } from '../data/library.ts';
+import { loadLibrary } from '../data/library.ts';
 import { locale, t } from '../i18n.ts';
 import { deckCodeIn, decodeDeck } from '../domain/handoff.ts';
-import { open, redo, toast, undo, usePrefs, useUi } from '../store.ts';
-import { ActionsDialog } from './ActionsDialog.tsx';
-import { AddDialog } from './AddDialog.tsx';
-import { Board, Strip } from './Board.tsx';
+import { hubPlace, seatPlaces, shapeOn } from '../domain/seats.ts';
+import { open, redo, toast, undo, usePrefs, useTable, useUi } from '../store.ts';
 import { useSize } from './controls.tsx';
-import { DetailDialog } from './DetailDialog.tsx';
-import { EffectsDialog } from './EffectsDialog.tsx';
-import { CountDialog, HistoryDialog, ScopeDialog, SettingsDialog, ShareDialog } from './MiscDialogs.tsx';
+import { Hub } from './Hub.tsx';
+import { SeatView } from './SeatView.tsx';
+import { SetupScreen } from './SetupScreen.tsx';
 import { Tile } from './Tile.tsx';
-import { CombatBar, Toolbar } from './Toolbar.tsx';
+import { watchTouches } from './touch.ts';
 
 function useTheme() {
   const theme = usePrefs((s) => s.theme);
@@ -81,14 +79,16 @@ function receiveDeck() {
   const code = deckCodeIn(location.hash);
   if (!code) return;
   history.replaceState(null, '', location.pathname + location.search);
-  decodeDeck(code).then((handoff) => open({ type: 'add', tab: 'deck', handoff }), () => toast(t('deckLinkBad')));
+  const to = useTable.getState().table.active;
+  decodeDeck(code).then((handoff) => open(to, { type: 'add', tab: 'deck', handoff }), () => toast(to, t('deckLinkBad')));
 }
 
 function Table() {
   useWakeLock();
-  const { dialog: d, toast: note } = useUi();
-  const loading = useLibrary((s) => s.loading);
   const { needRefresh: [fresh], updateServiceWorker } = useRegisterSW();
+  const [ref, size] = useSize<HTMLDivElement>();
+  const table = useTable((s) => s.table);
+  const setup = useUi((u) => u.seats.findIndex((s) => s.dialog?.type === 'setup'));
   useEffect(() => {
     // Tokens are looked up in the library, so it has to be there first.
     void loadLibrary().then(receiveDeck);
@@ -96,33 +96,27 @@ function Table() {
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
       e.preventDefault();
-      if (e.shiftKey) redo(); else undo();
+      // With several players, the keys work for the seat that was touched last, or else for whoever has the turn.
+      const seat = (e.target as HTMLElement).closest<HTMLElement>('[data-seat]'), i = seat ? Number(seat.dataset.seat) : useTable.getState().table.active;
+      if (e.shiftKey) redo(i); else undo(i);
     };
     addEventListener('keydown', key);
-    return () => { removeEventListener('keydown', key); removeEventListener('hashchange', receiveDeck); };
-  }, []);
+    const stop = watchTouches(ref.current!);
+    return () => { removeEventListener('keydown', key); removeEventListener('hashchange', receiveDeck); stop(); };
+  }, [ref]);
+  const n = table.seats.length;
+  const shape = shapeOn(n, table.shape, size.w, size.h);
+  const places = size.w ? seatPlaces(n, shape, size.w, size.h) : [];
+  const hub = n > 1 && size.w ? hubPlace(n, shape, places, table.active, size.w, size.h) : null;
   return (
     <div className="app">
-      <Toolbar />
-      <main>
-        <Board />
-        <div className="toasts" role="status">
-          {note && <p key={note.id}>{note.text}</p>}
-          {loading && loading.total > 0 && <p>{t('refreshing', { n: loading.done, m: loading.total })}</p>}
-          {fresh && <p>{t('update')}<button onClick={() => void updateServiceWorker(true)}>{t('reload')}</button></p>}
+      <div ref={ref} className={n > 1 ? 'table several' : 'table'}>
+        <div className="seats" inert={setup >= 0}>
+          {places.map((_, i) => <SeatView key={i} i={i} places={places} hub={hub} update={fresh ? () => void updateServiceWorker(true) : null} />)}
+          {hub && <Hub at={hub} places={places} />}
         </div>
-      </main>
-      <CombatBar />
-      <Strip />
-      {d?.type === 'add' && <AddDialog key={d.handoff && JSON.stringify(d.handoff)} tab={d.tab} handoff={d.handoff} />}
-      {d?.type === 'detail' && <DetailDialog key={d.id} id={d.id} n={d.n} />}
-      {d?.type === 'count' && <CountDialog id={d.id} />}
-      {d?.type === 'scope' && <ScopeDialog id={d.id} />}
-      {d?.type === 'effects' && <EffectsDialog />}
-      {d?.type === 'actions' && <ActionsDialog />}
-      {d?.type === 'settings' && <SettingsDialog />}
-      {d?.type === 'history' && <HistoryDialog />}
-      {d?.type === 'share' && <ShareDialog />}
+        {setup >= 0 && <SetupScreen by={setup} size={size} />}
+      </div>
     </div>
   );
 }
@@ -136,8 +130,8 @@ function Shared({ code }: { code: string }) {
   const grid = fitGrid(tiles.length, size.w, size.h, { allowRail: false, notes: tiles.some((v) => v.origin) });
   return (
     <div className="app">
-      <header className="bar"><p className="shared-title">{data && t('shareView', { d: new Date(data.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p></header>
-      <main>
+      <header className="shared-head"><p className="shared-title">{data && t('shareView', { d: new Date(data.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p></header>
+      <main className="mat">
         <div ref={ref} className={grid.scroll ? 'grid-wrap scrolls' : 'grid-wrap'}>
           <div className="grid" style={{ gridTemplateColumns: `repeat(${grid.cols}, auto)` }}>
             {tiles.map((v, i) => <Tile key={i} v={v} height={grid.cardH} foot={grid.foot} />)}

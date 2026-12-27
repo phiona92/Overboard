@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { presetsFor } from '../domain/presets.ts';
+import { PRESETS, presetsFor } from '../domain/presets.ts';
 import type { Preset } from '../domain/presets.ts';
 import type { Print, TokenDef } from '../domain/types.ts';
 import type { Anthem, TokenIndex } from './convert.ts';
 import { IndexBuilder } from './convert.ts';
+import type { German } from './german.ts';
 import { fetchTokens } from './scryfall.ts';
+import { norm } from './search.ts';
 import { seed, seedToken } from './seed.ts';
 import { parseKeywords } from '../domain/tokens.ts';
 
@@ -30,17 +32,20 @@ interface Library {
   sources: Record<string, number[]>;
   anthems: Record<string, Anthem>;
   updated: string | null;
+  german: German | null;
   loading: { done: number; total: number } | null;
   failed: boolean;
 }
 
-export const useLibrary = create<Library>(() => ({ tokens: seed, sources: {}, anthems: {}, updated: null, loading: null, failed: false }));
+export const useLibrary = create<Library>(() => ({ tokens: seed, sources: {}, anthems: {}, updated: null, german: null, loading: null, failed: false }));
 
 const apply = (i: TokenIndex) => useLibrary.setState({ tokens: i.tokens, sources: i.sources, anthems: i.anthems ?? {}, updated: i.updated });
 
 const WEEK = 7 * 864e5;
 
 export async function loadLibrary() {
+  // The names are a help, not a must, so the tokens do not wait for them.
+  const german = fetch(`${import.meta.env.BASE_URL}data/german.json`).then(async (r) => { if (r.ok && r.headers.get('content-type')?.includes('json')) useLibrary.setState({ german: await r.json() }); }).catch(() => undefined);
   let best: TokenIndex | null = null;
   try {
     const r = await fetch(`${import.meta.env.BASE_URL}data/tokens.json`);
@@ -51,6 +56,7 @@ export async function loadLibrary() {
     if (cached && (!best || cached.updated > best.updated)) best = cached;
   } catch { /* private mode */ }
   if (best) apply(best);
+  await german;
   if (!best || Date.now() - Date.parse(best.updated) > WEEK) void refreshLibrary();
 }
 
@@ -100,44 +106,6 @@ export async function clearCacheAndReload(): Promise<boolean> {
   return true;
 }
 
-const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-/** "zombie 2/2 decayed" matches name, type, P/T, rules text and colour letters in any order. */
-export function searchTokens(tokens: TokenDef[], q: string, limit = 60): TokenDef[] {
-  const words = norm(q).split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const scored: [number, TokenDef][] = [];
-  for (const d of tokens) {
-    let score = Math.min(d.prints.length, 30) / 100;
-    let ok = true;
-    for (const w of words) {
-      let best = 0;
-      for (const f of d.faces) {
-        const name = norm(f.name);
-        const pt = `${f.p}/${f.t}`;
-        if (name === w) best = Math.max(best, 10);
-        else if (name.startsWith(w)) best = Math.max(best, 7);
-        else if (name.includes(` ${w}`)) best = Math.max(best, 5);
-        else if (f.p !== null && pt === w) best = Math.max(best, 5);
-        else if (norm(f.type).includes(w)) best = Math.max(best, 3);
-        else if (w.length > 2 && norm(f.text).includes(w)) best = Math.max(best, 1);
-      }
-      if (!best) { ok = false; break; }
-      score += best;
-    }
-    if (norm(d.faces[0].name) === norm(q).trim()) score += 10;
-    if (ok) scored.push([score, d]);
-  }
-  return scored.sort((a, b) => b[0] - a[0]).slice(0, limit).map((x) => x[1]);
-}
-
-export function searchSources(sources: Record<string, number[]>, q: string, limit = 25): string[] {
-  const n = norm(q).trim();
-  if (n.length < 2) return [];
-  const rank = (s: string) => (norm(s).startsWith(n) ? 0 : norm(s).includes(` ${n}`) ? 1 : 2);
-  return Object.keys(sources).filter((s) => norm(s).includes(n)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).slice(0, limit);
-}
-
 /** The indexed twin of a built-in token, for effects that create a fixed extra token. */
 export function findToken(spec: string): TokenDef | null {
   const ref = seedToken(spec);
@@ -160,14 +128,25 @@ export function full(d: TokenDef): TokenDef {
 
 export function sourceTokens(name: string): { name: string; tokens: TokenDef[] } | null {
   const { sources, tokens } = useLibrary.getState();
-  if (!lower || lower.of !== sources) {
-    lower = { of: sources, map: new Map() };
-    for (const k of Object.keys(sources)) for (const n of [k, ...k.split(' // ')]) lower.map.set(n.toLowerCase(), k);
-  }
-  const key = lower.map.get(name.toLowerCase());
+  const key = lookup(Object.keys(sources), sources).get(norm(name));
   return key ? { name: key, tokens: sources[key].map((i) => tokens[i]) } : null;
 }
-let lower: { of: object; map: Map<string, string> } | null = null;
+const tables = new Map<object, { german: German | null; map: Map<string, string> }>();
+/** Every way to write a card's name, German ones included, mapped to its full English name. */
+function lookup(names: string[], of: object): Map<string, string> {
+  const { german } = useLibrary.getState();
+  const known = tables.get(of);
+  if (known && known.german === german) return known.map;
+  const map = new Map<string, string>();
+  for (const k of names) for (const full of [german?.names[k] ?? '', k]) for (const n of [...full.split(' // '), full]) if (n) map.set(norm(n), k);
+  tables.set(of, { german, map });
+  return map;
+}
+/** The English name of a card with a built-in effect, from its name in either language. */
+export function effectCard(name: string): string | null {
+  const { anthems } = useLibrary.getState();
+  return lookup([...new Set([...PRESETS.map((p) => p.name), ...Object.keys(anthems)])], anthems).get(norm(name)) ?? null;
+}
 
 /** Doublers, counter effects and bonuses a card brings along. */
 export function effectsOf(name: string): Preset[] {

@@ -4,14 +4,15 @@ import { COMMON_KEYWORDS, countOf, faceOf, stats } from '../domain/tokens.ts';
 import type { Game } from '../domain/types.ts';
 import { PLUS } from '../domain/types.ts';
 import { counterLabel, kwLabel, t } from '../i18n.ts';
-import { act, close, toast, useGame } from '../store.ts';
+import { cardName } from '../names.ts';
 import { Modal, Seg, Stepper } from './controls.tsx';
 import { KindPicker } from './Counters.tsx';
+import { useGame, useSeat } from './seat.tsx';
 
 type Who = 'creatures' | 'attack' | 'all' | `sub:${string}`;
 
 export function ActionsDialog() {
-  const g = useGame((s) => s.game);
+  const seat = useSeat(), g = useGame();
   const [who, setWho] = useState<Who>(g.combat ? 'attack' : 'creatures');
   const [kind, setKind] = useState(PLUS);
   const [amount, setAmount] = useState(1);
@@ -34,12 +35,12 @@ export function ActionsDialog() {
   const n = hit.reduce((a, s) => a + s.count, 0);
   const subs = [...new Set(g.stacks.flatMap((s) => (/creature/i.test(faceOf(g, s).type) ? (faceOf(g, s).type.split('—')[1]?.trim().split(/\s+/) ?? []) : [])))];
   const creatures = countOf(g, 'creature');
-  const run = (label: string, fn: (h: Game) => Game) => { act(label, fn); close(); };
+  const run = (label: string, fn: (h: Game) => Game) => { seat.act(label, fn); seat.close(); };
   const wipe = () => {
     const before = g.turn.died;
-    act(t('wipe'), (h) => B.wipe(h, how, x, pickFor(h)));
-    toast(t('wiped', { n: useGame.getState().game.turn.died - before }));
-    close();
+    seat.act(t('wipe'), (h) => B.wipe(h, how, x, pickFor(h)));
+    seat.toast(t('wiped', { n: seat.game().turn.died - before }), true);
+    seat.close();
   };
 
   const ways: [B.Wipe, string][] = [['destroy', t('destroy')], ['damage', t('dealDamage')], ['shrink', t('shrink')], ['sac', t('sacrifice')], ['exile', t('exile')]];
@@ -50,7 +51,7 @@ export function ActionsDialog() {
     }>
       <div className="who" role="radiogroup" aria-label={t('actWho')}>
         <strong>{t('affects', { n })}</strong>
-        {([['creatures', t('whoAll')], ['all', t('whoEverything')], ...(g.combat ? [['attack', t('whoAttack')]] : []), ...subs.map((s) => [`sub:${s}`, s])] as [Who, string][]).map(([v, l]) => (
+        {([['creatures', t('whoAll')], ['all', t('whoEverything')], ...(g.combat ? [['attack', t('whoAttack')]] : []), ...subs.map((s) => [`sub:${s}`, cardName(s)])] as [Who, string][]).map(([v, l]) => (
           <button key={v} role="radio" className="pill" aria-checked={who === v} onClick={() => choose(v)}>{l}</button>
         ))}
       </div>

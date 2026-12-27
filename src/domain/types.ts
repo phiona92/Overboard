@@ -7,6 +7,8 @@ export interface Face {
   text: string;
   colors: string[];
   loyalty?: string;
+  /** Name on the German printing, for copies of cards. */
+  de?: string;
 }
 
 export interface Print {
@@ -58,7 +60,7 @@ export interface Stack {
   /** Permanently granted keywords. */
   kw: string[];
   dmg: number;
-  /** Index of the attacked opponent. */
+  /** Number of the attacked player: the seat, or the opponent when only one player uses the app. */
   atk: number | null;
   /** What happens at the next end step. */
   leave: Leave | null;
@@ -105,6 +107,8 @@ export interface Combat {
   phase: 'declare' | 'fight';
   target: number;
   losses: Record<string, number>;
+  /** Tells the damage of several combats in one turn apart. */
+  id?: string;
 }
 
 export interface TurnStats {

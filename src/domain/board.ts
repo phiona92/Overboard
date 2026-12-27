@@ -226,7 +226,7 @@ export function endTurn(g: Game): { game: Game; died: number } {
 
 /* ---------- combat ---------- */
 
-export const startCombat = (g: Game): Game => ({ ...g, combat: { phase: 'declare', target: 0, losses: {} } });
+export const startCombat = (g: Game, target = 0): Game => ({ ...g, combat: { id: uid(), phase: 'declare', target, losses: {} } });
 
 export function toggleAttack(g: Game, id: string, n: number | 'all'): Mutation {
   const s = g.stacks.find((x) => x.id === id);
@@ -237,12 +237,39 @@ export function toggleAttack(g: Game, id: string, n: number | 'all'): Mutation {
   return mutate(g, id, n, () => ({ atk: target }));
 }
 
+/** The same tokens with another answer to "whom do you attack". */
+const siblingOf = (g: Game, s: Stack, atk: number | null) => g.stacks.find((x) => x.id !== s.id && x.atk === atk && mergeKey({ ...x, atk: null }) === mergeKey({ ...s, atk: null }));
+
+/** What choosing a number for this stack is about: how many attack, out of how many that could. */
+export function attackers(g: Game, id: string): { stack: Stack; n: number; all: number } | null {
+  const s = g.stacks.find((x) => x.id === id);
+  if (!s || !g.combat || (s.atk === null && !canAttack(g, s))) return null;
+  // Those that stayed behind belong to the part that already attacks the same player.
+  const stack = s.atk === null ? siblingOf(g, s, g.combat.target) ?? s : s;
+  const n = stack.atk === null ? 0 : stack.count;
+  return { stack, n, all: stack.atk === null ? stack.count : n + (siblingOf(g, stack, null)?.count ?? 0) };
+}
+
+/** Moves tokens between the attack and the rest, so that exactly n attack; 0 calls them all back. */
+export function setAttackers(g: Game, id: string, n: number): Mutation {
+  const now = attackers(g, id);
+  if (!now) return { game: g, id };
+  const { stack: s, all } = now, want = Math.max(0, Math.min(n, all));
+  if (want === now.n) return { game: g, id: s.id };
+  if (want === 0) return mutate(g, s.id, 'all', () => ({ atk: null }));
+  // The attackers keep their place, so that the controls stay under the finger.
+  const rest = s.atk === null ? undefined : siblingOf(g, s, null), atk = s.atk ?? g.combat!.target;
+  const list = g.stacks.map((x) => (x === s ? { ...x, atk, count: want } : x === rest ? { ...x, count: all - want } : x)).filter((x) => x.count > 0);
+  if (!rest && all > want) list.splice(g.stacks.indexOf(s) + 1, 0, { ...s, id: uid(), count: all - want, atk: null });
+  return { game: settle(g, list), id: s.id };
+}
+
 export const attackWithAll = (g: Game): Game =>
   mutateAll(g, (s) => s.atk === null && canAttack(g, s), () => ({ atk: g.combat?.target ?? 0 }));
 
 export const confirmAttack = (g: Game): Game => ({
   ...mutateAll(g, (s) => s.atk !== null && !stats(g, s).kw.includes('vigilance'), () => ({ tapped: true })),
-  combat: { phase: 'fight', target: g.combat?.target ?? 0, losses: {} },
+  combat: { ...g.combat, phase: 'fight', target: g.combat?.target ?? 0, losses: {} },
 });
 
 export function markLoss(g: Game, id: string): Game {
@@ -316,6 +343,8 @@ export interface CreateRequest {
   haste: boolean;
   leave: Leave | null;
   fx: boolean;
+  /** Player attacked by tokens that enter attacking. */
+  target?: number;
   /** Final number typed in by the player, replacing the calculated one for the main token. */
   override?: number;
 }
@@ -413,7 +442,8 @@ export function create(g: Game, r: CreateRequest, plan: Plan): Game {
   const defs = { ...g.defs };
   const added: Stack[] = [];
   let entered = 0;
-  const attacking = r.attacking ? (g.combat?.target ?? 0) : null;
+  const target = r.target ?? g.combat?.target ?? 0;
+  const attacking = r.attacking ? target : null;
   for (const l of plan.lines) {
     defs[l.def.key] = l.def;
     // A swapped token (Divine Visitation) loses the set-up of the original.
@@ -439,7 +469,7 @@ export function create(g: Game, r: CreateRequest, plan: Plan): Game {
   let out: Game = {
     ...g,
     defs,
-    combat: r.attacking && !g.combat ? { phase: 'fight', target: 0, losses: {} } : g.combat,
+    combat: r.attacking && !g.combat ? { id: uid(), phase: 'fight', target, losses: {} } : g.combat,
     turn: { ...g.turn, created: g.turn.created + plan.total },
   };
   out = settle(out, [...g.stacks, ...added]);
